@@ -3,12 +3,12 @@ description: Analyzer plugin for dart_lint (prototype).
 version: 0.0.1
 publish_to: none
 
-# Dart 3.12 で解決できる analysis_server_plugin は 0.3.15 まで。
-# 0.3.20 以降(Dart 3.12 以前で dart analyze が止まらない不具合の修正を含む)は Dart 3.13 以上が要る。
+# Dart 3.12(Flutter 3.44)の analysis_server_plugin 0.3.15 ではルールが走らず、
+# dart analyze が止まらないことがある。動作を確かめたのは Dart 3.14.2(Flutter 3.50.2)。
 environment:
-  sdk: ">=3.12.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
-  analysis_server_plugin: ^0.3.15
-  analyzer: ^13.0.0
-  analyzer_plugin: ^0.14.9
+  analysis_server_plugin: ^0.3.26
+  analyzer: ^14.7.0
+  analyzer_plugin: ^0.14.20
