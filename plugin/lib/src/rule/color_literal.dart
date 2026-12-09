@@ -78,9 +78,11 @@ class _Visitor extends SimpleAstVisitor<void> {
     return _isTargetUnit[unit] ??= _classifyUnit(unit);
   }
 
-  /// view(Widget / State を含むファイル)か `style/` の下のファイルで、
+  /// `lib/` の下の、view(Widget / State を含むファイル)か `style/` の下のファイルで、
   /// かつテーマの定義でなければ検査の対象にする。
   bool _classifyUnit(CompilationUnit unit) {
+    // テストは色の値を検証に使うので対象にしない。
+    if (!context.isInLibDir) return false;
     final classes = [
       for (final declaration in unit.declarations)
         if (declaration is ClassDeclaration)
