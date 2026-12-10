@@ -21,7 +21,7 @@ https://dart.dev/tools/linter-rules/all
 | ルール | 内容 |
 | --- | --- |
 | `callback_name` | Widget のコールバックのフィールドとコンストラクタの名前付き引数は `onXxx`。private のハンドラは `_onXxx`(`_handleXxx` にしない)。値を返す関数(builder、`validator`)は対象外 |
-| `color_literal` | テーマの定義(`ThemeExtension` を実装するクラスのあるファイル)の外に色のリテラル(`Color(...)`、`Colors.xxx`)を書かない。例外は `Colors.transparent` と `Color(0x00000000)` |
+| `color_literal` | `lib/` の中で、テーマの定義(`ThemeExtension` を実装するクラスのあるファイル)の外に色のリテラル(`Color(...)`、`Colors.xxx`)を書かない。例外は `Colors.transparent` と `Color(0x00000000)`。`test/` などの `lib/` の外は対象外 |
 | `resource_dispose` | State が自分で作った、`dispose()` を持つもの(controller、ChangeNotifier など)と `Timer` を、`dispose` で破棄する |
 | `widget_method` | Widget と State の中に、Widget を返す private メソッドを書かない。private の widget クラスにする |
 
