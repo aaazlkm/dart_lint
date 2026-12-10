@@ -35,6 +35,24 @@ class Sample extends StatelessWidget {
     ]);
   }
 
+  Future<void> test_typeParameterBoundedByWidget() async {
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+class Sample extends StatelessWidget {
+  const Sample({super.key});
+
+  @override
+  Widget build(BuildContext context) => _part(const Placeholder());
+
+  T _part<T extends Widget>(T child) => child;
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_part<T', reported: '_part'),
+    ]);
+  }
+
   Future<void> test_getterInState() async {
     const code = '''
 import 'package:flutter/widgets.dart';
