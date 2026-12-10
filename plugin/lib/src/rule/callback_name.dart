@@ -84,9 +84,13 @@ class _Visitor extends SimpleAstVisitor<void> {
 
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
+    if (node.isGetter || node.isSetter) return;
     final name = node.name.lexeme;
     final match = _handlerName.firstMatch(name);
     if (match == null) return;
+    // 値を返すハンドラ(`KeyEventResult _handleKey(...)` など)は通知ではないので対象にしない。
+    final element = node.declaredFragment?.element;
+    if (element == null || !_isCallbackType(element.type)) return;
     rule.reportAtToken(node.name, arguments: ['_on${match.group(1)}', name]);
   }
 

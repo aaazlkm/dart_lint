@@ -87,6 +87,16 @@ class Page {
     ]);
   }
 
+  Future<void> test_valueReturningHandlerMethod() async {
+    await assertNoDiagnostics('''
+class Page {
+  bool _handleScroll(int offset) => offset > 0;
+
+  String? _handleValidation(String value) => null;
+}
+''');
+  }
+
   Future<void> test_valueReturningFunctionsAndNonWidgetClasses() async {
     await assertNoDiagnostics('''
 import 'package:flutter/widgets.dart';
