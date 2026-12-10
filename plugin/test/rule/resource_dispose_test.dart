@@ -87,12 +87,14 @@ class _SampleState extends State<Sample> {
   final _controller = Controller();
   late final Controller _other;
   Controller? _optional;
+  Controller? _asserted;
 
   @override
   void initState() {
     super.initState();
     _other = Controller();
     _optional = Controller();
+    _asserted = Controller();
   }
 
   @override
@@ -100,6 +102,7 @@ class _SampleState extends State<Sample> {
     _controller.dispose();
     this._other.dispose();
     _optional?.dispose();
+    _asserted!.dispose();
     super.dispose();
   }
 
@@ -114,6 +117,48 @@ class _SampleState extends State<Sample> {
 $_prelude
 class _SampleState extends State<Sample> {
   late final Controller _controller = widget.controller;
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''');
+  }
+
+  Future<void> test_releasedWithWrongMethod() async {
+    const code =
+        '''
+$_prelude
+class _SampleState extends State<Sample> {
+  final _controller = Controller();
+
+  @override
+  void dispose() {
+    _controller.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+
+extension on Controller {
+  void cancel() {}
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_controller = Controller()', reported: '_controller'),
+    ]);
+  }
+
+  Future<void> test_assignedToAnotherInstance() async {
+    await assertNoDiagnostics('''
+$_prelude
+class _SampleState extends State<Sample> {
+  Controller? _controller;
+
+  void copyTo(_SampleState other) {
+    other._controller = Controller();
+  }
 
   @override
   Widget build(BuildContext context) => const Placeholder();

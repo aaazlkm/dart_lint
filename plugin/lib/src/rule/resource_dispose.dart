@@ -56,7 +56,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     node.accept(collector);
     for (final MapEntry(key: field, value: release)
         in collector.created.entries) {
-      if (collector.released.contains(field)) continue;
+      if (collector.released[field] == release) continue;
       final nameToken = collector.declarations[field];
       if (nameToken == null) continue;
       rule.reportAtToken(
@@ -90,8 +90,8 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
   /// 自分で作って入れたフィールドと、その破棄に呼ぶメソッド。
   final Map<FieldElement, _Release> created = {};
 
-  /// `dispose` の中で破棄したフィールド。
-  final Set<FieldElement> released = {};
+  /// `dispose` の中で破棄したフィールドと、呼んだメソッド。
+  final Map<FieldElement, _Release> released = {};
 
   bool _isInDispose = false;
 
@@ -108,7 +108,9 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
   @override
   void visitAssignmentExpression(AssignmentExpression node) {
     final writeElement = node.writeElement;
-    if (writeElement is SetterElement) {
+    // 別のインスタンスのフィールドへの代入(`other._controller = ...`)は、
+    // このインスタンスが作ったものではないので数えない。
+    if (_isOwnTarget(node.leftHandSide) && writeElement is SetterElement) {
       final variable = writeElement.variable;
       if (variable is FieldElement) {
         _recordCreation(variable, node.rightHandSide);
@@ -130,10 +132,10 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     if (_isInDispose) {
       final field = _fieldOf(node.realTarget);
       final methodName = node.methodName.name;
-      if (field != null &&
-          _Release.values.any((release) => release.name == methodName)) {
-        released.add(field);
-      }
+      final release = _Release.values
+          .where((release) => release.name == methodName)
+          .firstOrNull;
+      if (field != null && release != null) released[field] = release;
     }
     super.visitMethodInvocation(node);
   }
@@ -168,8 +170,15 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     return _Release.dispose;
   }
 
+  /// 代入先が、暗黙の `this` か `this.` で指したフィールドか。
+  static bool _isOwnTarget(Expression target) => switch (target) {
+    SimpleIdentifier() => true,
+    PropertyAccess(target: ThisExpression()) => true,
+    _ => false,
+  };
+
   static FieldElement? _fieldOf(Expression? target) {
-    final element = switch (target) {
+    final element = switch (_withoutNullCheck(target)) {
       final SimpleIdentifier identifier => identifier.element,
       PropertyAccess(target: ThisExpression(), :final propertyName) =>
         propertyName.element,
@@ -179,4 +188,15 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     final variable = element.variable;
     return variable is FieldElement ? variable : null;
   }
+
+  /// 括弧と null assertion(`(_controller)!`)を外した式。
+  static Expression? _withoutNullCheck(Expression? target) =>
+      switch (target?.unParenthesized) {
+        PostfixExpression(
+          :final operand,
+          operator: Token(type: TokenType.BANG),
+        ) =>
+          _withoutNullCheck(operand),
+        final expression => expression,
+      };
 }
