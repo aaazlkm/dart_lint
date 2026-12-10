@@ -54,9 +54,10 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (element == null || !FlutterType.isState(element)) return;
     final collector = _ClassCollector(element);
     node.accept(collector);
+    final released = collector.releasedInDispose();
     for (final MapEntry(key: field, value: release)
         in collector.created.entries) {
-      if (collector.released[field] == release) continue;
+      if (released[field]?.contains(release) ?? false) continue;
       final nameToken = collector.declarations[field];
       if (nameToken == null) continue;
       rule.reportAtToken(
@@ -78,31 +79,70 @@ enum _Release {
   final String pastTense;
 }
 
-/// State のクラスを 1 回たどり、作ったフィールドと、`dispose` で破棄したフィールドを集める。
+/// State のクラスを 1 回たどり、作ったフィールドと、メソッドごとの破棄の呼び出しを集める。
+///
+/// `dispose` から呼んだ同じ State のメソッド(`_disposeControllers()` など)の中の
+/// 破棄も、`dispose` での破棄として数える。クロージャやローカル関数の中の破棄は、
+/// 実際に呼ばれるとは限らないので数えない。
 class _ClassCollector extends RecursiveAstVisitor<void> {
   _ClassCollector(this.stateElement);
 
   final ClassElement stateElement;
 
-  /// このクラスで宣言したフィールドの、名前の位置(報告に使う)。
+  /// このクラスで宣言したインスタンスのフィールドの、名前の位置(報告に使う)。
   final Map<FieldElement, Token> declarations = {};
 
   /// 自分で作って入れたフィールドと、その破棄に呼ぶメソッド。
   final Map<FieldElement, _Release> created = {};
 
-  /// `dispose` の中で破棄したフィールドと、呼んだメソッド。
-  final Map<FieldElement, _Release> released = {};
+  /// メソッドごとの、その本体で直接呼んだ破棄。
+  final Map<MethodElement, Map<FieldElement, Set<_Release>>> _releases = {};
 
-  bool _isInDispose = false;
+  /// メソッドごとの、その本体で直接呼んだ同じ State のメソッド。
+  final Map<MethodElement, Set<MethodElement>> _calls = {};
+
+  MethodElement? _method;
+  int _closureDepth = 0;
+
+  /// `dispose` と、そこから呼ばれる同じ State のメソッドで破棄したフィールド。
+  Map<FieldElement, Set<_Release>> releasedInDispose() {
+    final dispose = _releases.keys
+        .followedBy(_calls.keys)
+        .where((method) => method.name == 'dispose')
+        .firstOrNull;
+    final result = <FieldElement, Set<_Release>>{};
+    if (dispose == null) return result;
+    final visited = <MethodElement>{};
+    final pending = [dispose];
+    while (pending.isNotEmpty) {
+      final method = pending.removeLast();
+      if (!visited.add(method)) continue;
+      for (final MapEntry(key: field, value: releases)
+          in (_releases[method] ?? const {}).entries) {
+        result.putIfAbsent(field, () => {}).addAll(releases);
+      }
+      pending.addAll(_calls[method] ?? const {});
+    }
+    return result;
+  }
 
   @override
   void visitVariableDeclaration(VariableDeclaration node) {
     final element = node.declaredFragment?.element;
-    if (element is FieldElement && element.enclosingElement == stateElement) {
+    if (element is FieldElement && _isOwnField(element)) {
       declarations[element] = node.name;
       _recordCreation(element, node.initializer);
     }
     super.visitVariableDeclaration(node);
+  }
+
+  @override
+  void visitConstructorFieldInitializer(ConstructorFieldInitializer node) {
+    final element = node.fieldName.element;
+    if (element is FieldElement && _isOwnField(element)) {
+      _recordCreation(element, node.expression);
+    }
+    super.visitConstructorFieldInitializer(node);
   }
 
   @override
@@ -112,7 +152,7 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     // このインスタンスが作ったものではないので数えない。
     if (_isOwnTarget(node.leftHandSide) && writeElement is SetterElement) {
       final variable = writeElement.variable;
-      if (variable is FieldElement) {
+      if (variable is FieldElement && _isOwnField(variable)) {
         _recordCreation(variable, node.rightHandSide);
       }
     }
@@ -121,24 +161,50 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
-    final isDispose = node.name.lexeme == 'dispose' && !node.isStatic;
-    _isInDispose = isDispose;
+    final element = node.declaredFragment?.element;
+    _method = !node.isStatic && element is MethodElement ? element : null;
     super.visitMethodDeclaration(node);
-    _isInDispose = false;
+    _method = null;
+  }
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    _closureDepth++;
+    super.visitFunctionExpression(node);
+    _closureDepth--;
   }
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (_isInDispose) {
-      final field = _fieldOf(node.realTarget);
-      final methodName = node.methodName.name;
-      final release = _Release.values
-          .where((release) => release.name == methodName)
-          .firstOrNull;
-      if (field != null && release != null) released[field] = release;
-    }
+    final method = _method;
+    if (method != null && _closureDepth == 0) _recordInvocation(method, node);
     super.visitMethodInvocation(node);
   }
+
+  void _recordInvocation(MethodElement method, MethodInvocation node) {
+    final callee = node.methodName.element;
+    final target = node.realTarget;
+    if (callee is MethodElement &&
+        callee.enclosingElement == stateElement &&
+        (target == null || target is ThisExpression)) {
+      _calls.putIfAbsent(method, () => {}).add(callee);
+      return;
+    }
+    final field = _fieldOf(target);
+    final release = _Release.values
+        .where((release) => release.name == node.methodName.name)
+        .firstOrNull;
+    if (field == null || release == null) return;
+    _releases
+        .putIfAbsent(method, () => {})
+        .putIfAbsent(field, () => {})
+        .add(release);
+  }
+
+  /// このクラスで宣言したインスタンスのフィールドか。static のフィールドは
+  /// インスタンスの間で共有するので、各インスタンスの `dispose` では破棄しない。
+  bool _isOwnField(FieldElement element) =>
+      !element.isStatic && element.enclosingElement == stateElement;
 
   void _recordCreation(FieldElement field, Expression? value) {
     final creation = _creationIn(value);
@@ -148,11 +214,13 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     created[field] = release;
   }
 
-  /// `Foo()` と `Foo()..addListener(...)` の形だけを「自分で作った」とみなす。
-  static InstanceCreationExpression? _creationIn(Expression? value) =>
+  /// `Foo()`、`.foo()`(ドット省略記法)と、それらのカスケード
+  /// (`Foo()..addListener(...)`)だけを「自分で作った」とみなす。
+  static Expression? _creationIn(Expression? value) =>
       switch (value?.unParenthesized) {
         final InstanceCreationExpression creation => creation,
-        CascadeExpression(:final InstanceCreationExpression target) => target,
+        final DotShorthandConstructorInvocation creation => creation,
+        CascadeExpression(:final target) => _creationIn(target),
         _ => null,
       };
 
@@ -170,10 +238,10 @@ class _ClassCollector extends RecursiveAstVisitor<void> {
     return _Release.dispose;
   }
 
-  /// 代入先が、暗黙の `this` か `this.` で指したフィールドか。
+  /// 代入先が、暗黙の `this`、`this.`、`this..` で指したフィールドか。
   static bool _isOwnTarget(Expression target) => switch (target) {
     SimpleIdentifier() => true,
-    PropertyAccess(target: ThisExpression()) => true,
+    PropertyAccess(realTarget: ThisExpression()) => true,
     _ => false,
   };
 

@@ -165,4 +165,144 @@ class _SampleState extends State<Sample> {
 }
 ''');
   }
+
+  Future<void> test_staticField() async {
+    await assertNoDiagnostics('''
+$_prelude
+class _SampleState extends State<Sample> {
+  static final _shared = Controller();
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''');
+  }
+
+  Future<void> test_releasedInHelper() async {
+    await assertNoDiagnostics('''
+$_prelude
+class _SampleState extends State<Sample> {
+  final _controller = Controller();
+
+  @override
+  void dispose() {
+    _releaseAll();
+    super.dispose();
+  }
+
+  void _releaseAll() => this._releaseController();
+
+  void _releaseController() {
+    _controller.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''');
+  }
+
+  Future<void> test_releasedOnlyInClosure() async {
+    const code =
+        '''
+$_prelude
+class _SampleState extends State<Sample> {
+  final _controller = Controller();
+
+  @override
+  void dispose() {
+    // 渡した先で呼ばれるとは限らないので、破棄として数えない。
+    _later(() => _controller.dispose());
+    super.dispose();
+  }
+
+  void _later(void Function() callback) {}
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_controller = Controller()', reported: '_controller'),
+    ]);
+  }
+
+  Future<void> test_releasedThenOtherMethod() async {
+    await assertNoDiagnostics('''
+$_prelude
+class _SampleState extends State<Sample> {
+  final _controller = Controller();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _controller.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+
+extension on Controller {
+  void cancel() {}
+}
+''');
+  }
+
+  Future<void> test_createdInInitializerList() async {
+    const code =
+        '''
+$_prelude
+class _SampleState extends State<Sample> {
+  _SampleState() : _controller = Controller();
+
+  final Controller _controller;
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_controller;', reported: '_controller'),
+    ]);
+  }
+
+  Future<void> test_createdWithDotShorthand() async {
+    const code =
+        '''
+$_prelude
+class _SampleState extends State<Sample> {
+  final Controller _controller = .new();
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_controller = .new()', reported: '_controller'),
+    ]);
+  }
+
+  Future<void> test_createdThroughThisCascade() async {
+    const code =
+        '''
+$_prelude
+class _SampleState extends State<Sample> {
+  Controller? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    this.._controller = Controller();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_controller;', reported: '_controller'),
+    ]);
+  }
 }
