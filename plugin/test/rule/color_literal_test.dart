@@ -118,4 +118,32 @@ $_ignoredDeclaration
 
   static const _ignoredDeclaration =
       'const layerPaintColor = Color(0x80000000);';
+
+  Future<void> test_dotShorthandConstructor() async {
+    const code = '''
+import 'dart:ui';
+
+const Color shadow = .fromARGB(20, 0, 0, 0);
+''';
+    await assertDiagnostics(code, [lintAt(code, '.fromARGB(20, 0, 0, 0)')]);
+  }
+
+  Future<void> test_colorSubclass() async {
+    const code = '''
+import 'package:flutter/material.dart';
+
+const brand = MaterialColor(0xFF2196F3, <int, Color>{});
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'MaterialColor(0xFF2196F3, <int, Color>{})'),
+    ]);
+  }
+
+  Future<void> test_colorList() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/material.dart';
+
+final palette = Colors.primaries;
+''');
+  }
 }

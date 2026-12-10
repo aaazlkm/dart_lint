@@ -41,6 +41,7 @@ class ColorLiteral extends AnalysisRule {
     final visitor = _Visitor(this, context);
     registry
       ..addInstanceCreationExpression(this, visitor)
+      ..addDotShorthandConstructorInvocation(this, visitor)
       ..addSimpleIdentifier(this, visitor);
   }
 }
@@ -55,9 +56,22 @@ class _Visitor extends SimpleAstVisitor<void> {
   final Expando<bool> _isTargetUnit = Expando();
 
   @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+  void visitInstanceCreationExpression(InstanceCreationExpression node) =>
+      _checkCreation(node, node.constructorName.name?.name, node.argumentList);
+
+  /// `const Color shadow = .fromARGB(...)` のようなドット省略記法の生成。
+  @override
+  void visitDotShorthandConstructorInvocation(
+    DotShorthandConstructorInvocation node,
+  ) => _checkCreation(node, node.constructorName.name, node.argumentList);
+
+  void _checkCreation(
+    Expression node,
+    String? constructorName,
+    ArgumentList arguments,
+  ) {
     if (!_isColorType(node.staticType)) return;
-    if (_isTransparentColorConstructor(node)) return;
+    if (_isTransparentColor(constructorName, arguments)) return;
     if (!_isTarget(node)) return;
     rule.reportAtNode(node);
   }
@@ -73,6 +87,8 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (!FlutterType.isClass(enclosing, 'Colors', 'material/colors.dart')) {
       return;
     }
+    // `Colors.primaries` などの色の一覧は、色のリテラルではない。
+    if (!_isColorType(element.returnType)) return;
     if (node.name == 'transparent') return;
     if (!_isTarget(node)) return;
     final parent = node.parent;
@@ -108,19 +124,24 @@ class _Visitor extends SimpleAstVisitor<void> {
     return !isTheme;
   }
 
+  /// `dart:ui` の `Color` か、そのサブタイプ(`MaterialColor`、`ColorSwatch` など)か。
   static bool _isColorType(DartType? type) {
     if (type is! InterfaceType) return false;
     final element = type.element;
-    return element.name == 'Color' &&
-        element.library.uri.toString() == 'dart:ui';
+    return [element, ...element.allSupertypes.map((type) => type.element)].any(
+      (element) =>
+          element.name == 'Color' &&
+          element.library.uri.toString() == 'dart:ui',
+    );
   }
 
   /// `Color(0x00000000)` は `Colors.transparent` と同じ値なので許す。
-  static bool _isTransparentColorConstructor(
-    InstanceCreationExpression node,
+  static bool _isTransparentColor(
+    String? constructorName,
+    ArgumentList argumentList,
   ) {
-    if (node.constructorName.name != null) return false;
-    final arguments = node.argumentList.arguments;
+    if (constructorName != null && constructorName != 'new') return false;
+    final arguments = argumentList.arguments;
     if (arguments.length != 1) return false;
     final argument = arguments.single;
     return argument is IntegerLiteral && argument.value == 0;

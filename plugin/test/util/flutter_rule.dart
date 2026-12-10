@@ -5,7 +5,8 @@ import 'package:analyzer_testing/src/analysis_rule/pub_package_resolution.dart'
 
 /// Flutter のコードを検査するルールのテストの土台。
 ///
-/// analyzer_testing の Flutter のモックに無い型(`ThemeExtension`、`Colors.transparent`)を足す。
+/// analyzer_testing の Flutter のモックに無いもの(`ThemeExtension`、`Colors.transparent`、
+/// `Colors.primaries`)を足す。
 abstract class FlutterRuleTest extends AnalysisRuleTest {
   @override
   bool get addFlutterPackageDep => true;
@@ -29,7 +30,8 @@ abstract class FlutterRuleTest extends AnalysisRuleTest {
       getFile(colorsPath).readAsStringSync().replaceFirst(
         'abstract final class Colors {',
         'abstract final class Colors {\n'
-            '  static const Color transparent = Color(0x00000000);\n',
+            '  static const Color transparent = Color(0x00000000);\n'
+            '  static const List<MaterialColor> primaries = <MaterialColor>[];\n',
       ),
     );
   }
