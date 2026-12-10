@@ -7,24 +7,26 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
 
-/// view と `style/` のクラスに色のリテラルを書かせないルール。
+import 'package:dart_lint/src/flutter_type.dart';
+
+/// テーマの定義の外に色のリテラルを書かせないルール。
 ///
-/// 色の値はテーマ(`ThemeExtension` を実装するクラスを含むファイル)だけに置き、
-/// 部品やページはテーマの色から組み立てる。
+/// 色の値はテーマ(`ThemeExtension` を実装するクラスを含むファイル)だけに置く。
+/// 部品やページがどの色を使うかは、テーマの色から `style/` のクラスで組み立てる。
+/// 半透明の黒や白も、テーマで揃えるために対象にする。
 class ColorLiteral extends AnalysisRule {
   ColorLiteral()
     : super(
         name: 'color_literal',
         description:
-            'Do not write color literals in views or style classes; '
+            'Do not write color literals outside the theme; '
             'take colors from the theme.',
       );
 
   static const LintCode code = LintCode(
     'color_literal',
-    "Don't write a color literal in a view or a style class.",
-    correctionMessage:
-        'Define the color in the theme (a ThemeExtension) and read it from there.',
+    "Don't write a color literal outside the theme.",
+    correctionMessage: 'Define the color in the theme (a ThemeExtension) and read it from there.',
     severity: DiagnosticSeverity.WARNING,
   );
 
@@ -64,7 +66,7 @@ class _Visitor extends SimpleAstVisitor<void> {
   void visitPrefixedIdentifier(PrefixedIdentifier node) {
     final prefixElement = node.prefix.element;
     if (prefixElement is! ClassElement) return;
-    if (!_isFlutterClass(prefixElement, 'Colors', 'material/colors.dart')) {
+    if (!FlutterType.isClass(prefixElement, 'Colors', 'material/colors.dart')) {
       return;
     }
     if (node.identifier.name == 'transparent') return;
@@ -78,53 +80,23 @@ class _Visitor extends SimpleAstVisitor<void> {
     return _isTargetUnit[unit] ??= _classifyUnit(unit);
   }
 
-  /// `lib/` の下の、view(Widget / State を含むファイル)か `style/` の下のファイルで、
-  /// かつテーマの定義でなければ検査の対象にする。
+  /// `lib/` の下の、テーマの定義でないファイルを検査の対象にする。
   bool _classifyUnit(CompilationUnit unit) {
     // テストは色の値を検証に使うので対象にしない。
     if (!context.isInLibDir) return false;
-    final classes = [
-      for (final declaration in unit.declarations)
-        if (declaration is ClassDeclaration)
-          ?declaration.declaredFragment?.element,
-    ];
-    final isTheme = classes.any(
-      (element) => _hasFlutterSupertype(
-        element,
-        'ThemeExtension',
-        'material/theme_data.dart',
-      ),
-    );
-    if (isTheme) return false;
-    final isView = classes.any(
-      (element) =>
-          _hasFlutterSupertype(element, 'Widget', 'widgets/framework.dart') ||
-          _hasFlutterSupertype(element, 'State', 'widgets/framework.dart'),
-    );
-    return isView || _isInStyleDirectory();
+    final isTheme = unit.declarations.whereType<ClassDeclaration>().any((
+      declaration,
+    ) {
+      final element = declaration.declaredFragment?.element;
+      return element != null &&
+          FlutterType.isSubtypeOf(
+            element,
+            'ThemeExtension',
+            'material/theme_data.dart',
+          );
+    });
+    return !isTheme;
   }
-
-  bool _isInStyleDirectory() {
-    final path = context.currentUnit?.file.path;
-    if (path == null) return false;
-    return path.split(RegExp(r'[/\\]')).contains('style');
-  }
-
-  static bool _hasFlutterSupertype(
-    InterfaceElement element,
-    String name,
-    String librarySuffix,
-  ) => element.allSupertypes.any(
-    (type) => _isFlutterClass(type.element, name, librarySuffix),
-  );
-
-  static bool _isFlutterClass(
-    InterfaceElement element,
-    String name,
-    String librarySuffix,
-  ) =>
-      element.name == name &&
-      element.library.uri.toString() == 'package:flutter/src/$librarySuffix';
 
   static bool _isColorType(DartType? type) {
     if (type is! InterfaceType) return false;

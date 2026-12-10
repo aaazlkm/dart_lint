@@ -1,0 +1,40 @@
+import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
+
+/// Flutter の型を、名前と定義元のライブラリで見分ける。
+///
+/// 同じ名前のアプリ側のクラス(自前の `State` など)を取り違えないよう、
+/// `package:flutter/src/` の下のどのファイルで定義されたかまで見る。
+abstract final class FlutterType {
+  /// [element] が `package:flutter/src/<librarySuffix>` の [name] か。
+  static bool isClass(
+    InterfaceElement element,
+    String name,
+    String librarySuffix,
+  ) =>
+      element.name == name &&
+      element.library.uri.toString() == 'package:flutter/src/$librarySuffix';
+
+  /// [element] 自身か、その上位の型に Flutter の [name] があるか。
+  static bool isSubtypeOf(
+    InterfaceElement element,
+    String name,
+    String librarySuffix,
+  ) =>
+      isClass(element, name, librarySuffix) ||
+      element.allSupertypes.any(
+        (type) => isClass(type.element, name, librarySuffix),
+      );
+
+  /// [element] が `Widget` のサブクラスか。
+  static bool isWidget(InterfaceElement element) =>
+      isSubtypeOf(element, 'Widget', 'widgets/framework.dart');
+
+  /// [element] が `State` のサブクラスか。
+  static bool isState(InterfaceElement element) =>
+      isSubtypeOf(element, 'State', 'widgets/framework.dart');
+
+  /// [type] が `Widget` かそのサブタイプか(`Widget?` も含む)。
+  static bool isWidgetType(DartType type) =>
+      type is InterfaceType && isWidget(type.element);
+}

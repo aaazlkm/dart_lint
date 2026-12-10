@@ -1,0 +1,95 @@
+import 'package:dart_lint/src/rule/color_literal.dart';
+import 'package:test_reflective_loader/test_reflective_loader.dart';
+
+import '../util/flutter_rule.dart';
+
+void main() {
+  defineReflectiveSuite(() {
+    defineReflectiveTests(ColorLiteralTest);
+  });
+}
+
+@reflectiveTest
+class ColorLiteralTest extends FlutterRuleTest {
+  @override
+  void setUp() {
+    rule = ColorLiteral();
+    super.setUp();
+  }
+
+  Future<void> test_colorConstructor() async {
+    const code = '''
+import 'dart:ui';
+
+const shadow = Color(0x14000000);
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Color(0x14000000)')]);
+  }
+
+  Future<void> test_colorNamedConstructor() async {
+    const code = '''
+import 'dart:ui';
+
+final shadow = Color.fromARGB(20, 0, 0, 0);
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'Color.fromARGB(20, 0, 0, 0)'),
+    ]);
+  }
+
+  Future<void> test_colorsMember() async {
+    const code = '''
+import 'package:flutter/material.dart';
+
+class Sample extends StatelessWidget {
+  const Sample({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: Colors.black);
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Colors.black')]);
+  }
+
+  Future<void> test_colorsMemberWithAlpha() async {
+    const code = '''
+import 'package:flutter/material.dart';
+
+final barrier = Colors.black.withValues(alpha: 0.5);
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Colors.black')]);
+  }
+
+  Future<void> test_transparent() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/material.dart';
+
+const clear = Colors.transparent;
+const clearToo = Color(0x00000000);
+''');
+  }
+
+  Future<void> test_themeDefinition() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/material.dart';
+
+class OverlayColor implements ThemeExtension<OverlayColor> {
+  const OverlayColor({required this.primary});
+
+  static const light = OverlayColor(primary: Color(0x14000000));
+
+  final Color primary;
+}
+''');
+  }
+
+  Future<void> test_ignore() async {
+    await assertNoDiagnostics('''
+import 'dart:ui';
+
+// saveLayer で不透明度を掛けるための値で、テーマの色ではない。
+// ignore: color_literal
+const layerPaintColor = Color(0x80000000);
+''');
+  }
+}
