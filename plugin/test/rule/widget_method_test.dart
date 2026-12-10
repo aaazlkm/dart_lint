@@ -124,4 +124,21 @@ class Factory {
 }
 ''');
   }
+
+  Future<void> test_staticDefaultBuilder() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/widgets.dart';
+
+class Sample extends StatelessWidget {
+  const Sample({super.key, this.builder = _defaultBuilder});
+
+  final Widget Function(BuildContext context) builder;
+
+  static Widget _defaultBuilder(BuildContext context) => const Placeholder();
+
+  @override
+  Widget build(BuildContext context) => builder(context);
+}
+''');
+  }
 }

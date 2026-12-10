@@ -48,7 +48,9 @@ class _Visitor extends SimpleAstVisitor<void> {
 
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
-    if (node.isSetter) return;
+    // static のメソッドは、const コンストラクタの既定値に渡す builder
+    // (`this.builder = _defaultBuilder`)のように widget クラスへ置き換えられないので除く。
+    if (node.isSetter || node.isStatic) return;
     final element = node.declaredFragment?.element;
     if (element == null || !element.isPrivate) return;
     final enclosing = element.enclosingElement;
