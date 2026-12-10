@@ -120,4 +120,20 @@ class MutationQueue {
 }
 ''');
   }
+
+  Future<void> test_underscoreName() async {
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+class Sample extends StatelessWidget {
+  Sample({super.key});
+
+  final void Function() _ = () {};
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, '_ = ', reported: '_')]);
+  }
 }

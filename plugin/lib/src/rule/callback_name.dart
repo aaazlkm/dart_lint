@@ -122,6 +122,8 @@ class _Visitor extends SimpleAstVisitor<void> {
   static String _suggestedName(String name) {
     final isPrivate = name.startsWith('_');
     final body = isPrivate ? name.substring(1) : name;
+    // 名前が `_` だけのときは、元の名前から候補を作れない。
+    if (body.isEmpty) return '_onXxx';
     final capitalized = body[0].toUpperCase() + body.substring(1);
     return '${isPrivate ? '_' : ''}on$capitalized';
   }
