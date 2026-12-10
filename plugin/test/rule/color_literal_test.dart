@@ -83,13 +83,39 @@ class OverlayColor implements ThemeExtension<OverlayColor> {
 ''');
   }
 
+  Future<void> test_colorsMemberWithImportPrefix() async {
+    const code = '''
+import 'package:flutter/material.dart' as material;
+
+const barrier = material.Colors.black;
+''';
+    await assertDiagnostics(code, [lintAt(code, 'material.Colors.black')]);
+  }
+
+  /// [test_ignore] と同じ宣言が、ignore が無ければ報告されること。
+  Future<void> test_ignoreTargetIsReported() async {
+    const code =
+        '''
+import 'dart:ui';
+
+$_ignoredDeclaration
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Color(0x80000000)')]);
+  }
+
   Future<void> test_ignore() async {
+    // テストではルールがプラグインを通さずに登録されるので、ignore の名前に
+    // `dart_lint/` が付かない。`dart_lint/color_literal` の形は、実際の
+    // `dart analyze` で効くことを確かめてある。
     await assertNoDiagnostics('''
 import 'dart:ui';
 
 // saveLayer で不透明度を掛けるための値で、テーマの色ではない。
 // ignore: color_literal
-const layerPaintColor = Color(0x80000000);
+$_ignoredDeclaration
 ''');
   }
+
+  static const _ignoredDeclaration =
+      'const layerPaintColor = Color(0x80000000);';
 }

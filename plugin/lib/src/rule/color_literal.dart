@@ -41,7 +41,7 @@ class ColorLiteral extends AnalysisRule {
     final visitor = _Visitor(this, context);
     registry
       ..addInstanceCreationExpression(this, visitor)
-      ..addPrefixedIdentifier(this, visitor);
+      ..addSimpleIdentifier(this, visitor);
   }
 }
 
@@ -62,16 +62,26 @@ class _Visitor extends SimpleAstVisitor<void> {
     rule.reportAtNode(node);
   }
 
+  /// `Colors.black` と、import の prefix 付きの `material.Colors.black` を、
+  /// メンバーの名前の側(`black`)から見つけ、参照の全体を報告する。
   @override
-  void visitPrefixedIdentifier(PrefixedIdentifier node) {
-    final prefixElement = node.prefix.element;
-    if (prefixElement is! ClassElement) return;
-    if (!FlutterType.isClass(prefixElement, 'Colors', 'material/colors.dart')) {
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    final element = node.element;
+    if (element is! GetterElement || !element.isStatic) return;
+    final enclosing = element.enclosingElement;
+    if (enclosing is! ClassElement) return;
+    if (!FlutterType.isClass(enclosing, 'Colors', 'material/colors.dart')) {
       return;
     }
-    if (node.identifier.name == 'transparent') return;
+    if (node.name == 'transparent') return;
     if (!_isTarget(node)) return;
-    rule.reportAtNode(node);
+    final parent = node.parent;
+    final reference = switch (parent) {
+      PrefixedIdentifier(:final identifier) when identifier == node => parent,
+      PropertyAccess(:final propertyName) when propertyName == node => parent,
+      _ => node,
+    };
+    rule.reportAtNode(reference);
   }
 
   bool _isTarget(AstNode node) {
