@@ -3,7 +3,9 @@ description: Dart Lint
 version: 2.0.20
 
 environment:
-  sdk: ">=3.2.3 <4.0.0"
+  # 共有設定が有効にする plugin/ が Dart 3.14 以上を要るので、それより古い SDK では
+  # 依存の解決の時点で止める。
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
   flutter:
