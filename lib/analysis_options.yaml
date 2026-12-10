@@ -100,3 +100,10 @@ formatter:
   # trailing commaを保持する（Dart 3.7以降の自動削除を防ぐ）
   # issue: https://github.com/dart-lang/dart_style/issues/1652
   trailing_commas: preserve
+
+# 自作のルール(plugin/)。include した側では、pub のキャッシュの中のこのファイルから
+# 相対パスで解決されるので、各アプリは dart_lint の ref を上げるだけでルールも揃う。
+# 使えるのは Dart 3.14(Flutter 3.50)以上。
+plugins:
+  dart_lint:
+    path: ../plugin
