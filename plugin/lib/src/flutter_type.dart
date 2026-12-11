@@ -35,9 +35,54 @@ abstract final class FlutterType {
       isSubtypeOf(element, 'State', 'widgets/framework.dart');
 
   /// [type] が `Widget` かそのサブタイプか(`Widget?` と、上限が Widget の型引数も含む)。
-  static bool isWidgetType(DartType type) => switch (type) {
+  static bool isWidgetType(DartType? type) => switch (type) {
     InterfaceType(:final element) => isWidget(element),
     TypeParameterType(:final bound) => isWidgetType(bound),
     _ => false,
   };
+
+  /// [element] が `InheritedWidget` のサブクラスか。
+  static bool isInheritedWidget(InterfaceElement element) =>
+      isSubtypeOf(element, 'InheritedWidget', 'widgets/framework.dart');
+
+  /// [element] が `MediaQuery` か。
+  static bool isMediaQuery(InterfaceElement element) =>
+      isClass(element, 'MediaQuery', 'widgets/media_query.dart');
+
+  /// [type] が `BuildContext` か(上限が BuildContext の型引数も含む)。
+  static bool isBuildContextType(DartType? type) => switch (type) {
+    InterfaceType(:final element) => isSubtypeOf(
+      element,
+      'BuildContext',
+      'widgets/framework.dart',
+    ),
+    TypeParameterType(:final bound) => isBuildContextType(bound),
+    _ => false,
+  };
+
+  /// [type] が `TextStyle` かそのサブタイプか(`TextStyle?` と、上限が TextStyle の型引数も含む)。
+  static bool isTextStyleType(DartType? type) => switch (type) {
+    InterfaceType(:final element) => isSubtypeOf(
+      element,
+      'TextStyle',
+      'painting/text_style.dart',
+    ),
+    TypeParameterType(:final bound) => isTextStyleType(bound),
+    _ => false,
+  };
+
+  /// [element] が描画を受け持つクラス(`CustomPainter`、RenderObject、
+  /// RenderObjectWidget)のサブクラスか。
+  static bool isPainting(InterfaceElement element) =>
+      isSubtypeOf(element, 'CustomPainter', 'rendering/custom_paint.dart') ||
+      isSubtypeOf(element, 'RenderObject', 'rendering/object.dart') ||
+      isSubtypeOf(element, 'RenderObjectWidget', 'widgets/framework.dart');
+
+  /// [element] が Flutter か material_ui(Flutter の material を移したパッケージ)で
+  /// 定義されたクラスか。
+  static bool isFrameworkClass(InterfaceElement element) {
+    final uri = element.library.uri.toString();
+    return uri.startsWith('package:flutter/') ||
+        uri.startsWith('package:material_ui/');
+  }
 }

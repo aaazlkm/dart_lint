@@ -20,10 +20,17 @@ abstract class FlutterRuleTest extends AnalysisRuleTest {
     final flutterLibPath = addFlutter().path;
     // モックの material.dart は theme_data.dart を export しているが、
     // analyzer_testing 0.4.5 はそのファイルを書き出さないので、ここで作る。
-    newFile(
-      '$flutterLibPath/src/material/theme_data.dart',
-      'abstract class ThemeExtension<T extends ThemeExtension<T>> {}\n',
-    );
+    newFile('$flutterLibPath/src/material/theme_data.dart', '''
+import 'dart:ui';
+
+abstract class ThemeExtension<T extends ThemeExtension<T>> {}
+
+class ThemeData {
+  const ThemeData();
+  Color get canvasColor => const Color(0xFFFFFFFF);
+}
+''');
+    _addUiMocks(flutterLibPath);
     final colorsPath = '$flutterLibPath/src/material/colors.dart';
     newFile(
       colorsPath,
@@ -36,13 +43,136 @@ abstract class FlutterRuleTest extends AnalysisRuleTest {
     );
   }
 
+  /// build の書き方のルールが見る型(MediaQuery の項目別の読み取り、Theme、`TextStyle.copyWith`、
+  /// LayoutBuilder、AutomaticKeepAliveClientMixin、CustomPainter、RenderObject)を、
+  /// Flutter と同じライブラリのパスに足す。
+  void _addUiMocks(String flutterLibPath) {
+    newFile('$flutterLibPath/src/widgets/media_query.dart', '''
+import 'dart:ui';
+
+import 'package:flutter/painting.dart';
+
+import 'framework.dart';
+
+class MediaQuery extends InheritedWidget {
+  static MediaQueryData of(BuildContext context) => throw '';
+  static MediaQueryData? maybeOf(BuildContext context) => throw '';
+  static Size sizeOf(BuildContext context) => throw '';
+  static EdgeInsets paddingOf(BuildContext context) =>
+      throw '';
+  static Widget withNoTextScaling({required Widget child}) => child;
+}
+
+class MediaQueryData {
+  const MediaQueryData();
+  Size get size => throw '';
+}
+''');
+    newFile('$flutterLibPath/src/widgets/layout_builder.dart', '''
+import 'framework.dart';
+
+class LayoutBuilder extends Widget {
+  const LayoutBuilder({
+    required Widget Function(BuildContext context, Object constraints) builder,
+  });
+}
+''');
+    newFile('$flutterLibPath/src/widgets/automatic_keep_alive.dart', '''
+import 'framework.dart';
+
+mixin AutomaticKeepAliveClientMixin<T extends StatefulWidget> on State<T> {
+  @override
+  Widget build(BuildContext context) => throw '';
+}
+''');
+    _appendTo(
+      '$flutterLibPath/widgets.dart',
+      "export 'src/widgets/layout_builder.dart';\n"
+          "export 'src/widgets/automatic_keep_alive.dart';\n",
+    );
+    newFile('$flutterLibPath/src/material/theme.dart', '''
+import 'package:flutter/widgets.dart';
+
+import 'theme_data.dart';
+
+class Theme extends StatelessWidget {
+  const Theme({required ThemeData data, required Widget child});
+
+  static ThemeData of(BuildContext context) => throw '';
+
+  @override
+  Widget build(BuildContext context) => throw '';
+}
+
+/// 実際は `material/app.dart` にあるが、テストでは `package:flutter/` の widget であればよい。
+class MaterialApp extends StatelessWidget {
+  const MaterialApp({ThemeData? theme, Widget? home});
+
+  @override
+  Widget build(BuildContext context) => throw '';
+}
+
+class ChipThemeData {
+  Color? get backgroundColor => null;
+}
+
+class ChipTheme extends InheritedWidget {
+  static ChipThemeData of(BuildContext context) => throw '';
+}
+''');
+    _appendTo(
+      '$flutterLibPath/material.dart',
+      "export 'src/material/theme.dart';\n",
+    );
+    newFile('$flutterLibPath/src/rendering/custom_paint.dart', '''
+abstract class CustomPainter {}
+''');
+    _appendTo(
+      '$flutterLibPath/src/rendering/object.dart',
+      'abstract class RenderObject {}\n',
+    );
+    _appendTo(
+      '$flutterLibPath/rendering.dart',
+      "export 'src/rendering/custom_paint.dart';\n",
+    );
+    final textStylePath = '$flutterLibPath/src/painting/text_style.dart';
+    newFile(
+      textStylePath,
+      getFile(textStylePath).readAsStringSync().replaceFirst(
+        'class TextStyle {',
+        'class TextStyle {\n'
+            '  TextStyle copyWith({\n'
+            '    ui.Color? color,\n'
+            '    ui.TextDecoration? decoration,\n'
+            '    ui.FontWeight? fontWeight,\n'
+            '    double? fontSize,\n'
+            '    double? height,\n'
+            '    double? letterSpacing,\n'
+            '  }) => this;\n',
+      ),
+    );
+  }
+
+  void _appendTo(String path, String content) =>
+      newFile(path, getFile(path).readAsStringSync() + content);
+
   /// [code] の中で最初に現れる [snippet] の位置に、検査中のルールの報告を期待する。
   ///
   /// 報告の範囲が [snippet] の先頭の一部(宣言の名前など)なら、その部分を [reported] に渡す。
   /// [snippet] は、同じ名前の参照と宣言を見分けられる長さにする。
-  ExpectedDiagnostic lintAt(String code, String snippet, {String? reported}) {
+  /// [messageContainsAll] を渡すと、報告の文面にそれらが含まれることも確かめる。
+  ExpectedDiagnostic lintAt(
+    String code,
+    String snippet, {
+    String? reported,
+    List<Pattern> messageContainsAll = const [],
+  }) {
     final offset = code.indexOf(snippet);
     if (offset < 0) throw ArgumentError.value(snippet, 'snippet', 'not found');
-    return lint(offset, (reported ?? snippet).length);
+    return lint(
+      offset,
+      (reported ?? snippet).length,
+      messageContainsAll: messageContainsAll,
+    );
   }
 }

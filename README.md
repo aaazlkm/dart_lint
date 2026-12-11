@@ -20,10 +20,16 @@ https://dart.dev/tools/linter-rules/all
 
 | ルール | 内容 |
 | --- | --- |
+| `build_expression_body` | Widget の `build` と、Widget を返す `builder:` 系のコールバック(`itemBuilder:` など)は `=>` で書く。`super.build(context)` を呼ぶ build と、CustomPainter / RenderObject の `build` は対象外 |
 | `callback_name` | Widget のコールバックのフィールドとコンストラクタの名前付き引数は `onXxx`。private のハンドラは `_onXxx`(`_handleXxx` にしない)。値を返す関数(builder、`validator`)は対象外 |
 | `color_literal` | `lib/` の中で、テーマの定義(`ThemeExtension` を実装するクラスのあるファイル)の外に色のリテラル(`Color(...)`、`Colors.xxx`)を書かない。例外は `Colors.transparent` と `Color(0x00000000)`。`test/` などの `lib/` の外は対象外 |
+| `inherited_read` | InheritedWidget の値は、使う widget が自分の context で、使う式の中で読む。ローカル変数・フィールドに入れない、テーマのオブジェクトを子に渡さない、`MediaQuery.of` を使わない、ページの View(`lib/ui/page/`)で MediaQuery を読まない、Provider 経由のテーマ(`AppTheme.of`)から色を読まない。イベントのコールバックの中でローカル変数に入れるもの、`Navigator.of` など操作のためのもの、テーマを差し込む widget(`Theme(data:)`、`MaterialApp(theme:)`)の引数、描画を受け持つクラスの中は対象外 |
 | `resource_dispose` | State が自分で作った、`dispose()` を持つもの(controller、ChangeNotifier など)と `Timer` を、`dispose`(と、そこから呼ぶ同じ State のメソッド)で破棄する。static のフィールドと、クロージャの中での破棄は数えない |
+| `text_style_override` | view の `TextStyle.copyWith` で `fontWeight` / `fontSize` / `height` / `letterSpacing` を変えない。テーマから選ぶ(`style14.bold.text`)。データとして持つ `fontSize`(ユーザー設定の文字サイズ)と、Widget を含まないテーマの定義ファイルは対象外 |
 | `widget_method` | Widget と State の中に、Widget を返す private メソッドを書かない。private の widget クラスにする。static のメソッド(const コンストラクタの既定の builder など)は対象外 |
+
+`build_expression_body` / `inherited_read` / `text_style_override` の規約の説明(理由、❌ / ✅ の例、
+例外)は、Claude Code のスキル dev-code-rule の各ルールの `rule.md` にある。
 
 ルールのテストは `cd plugin && dart test` で走る。
 
