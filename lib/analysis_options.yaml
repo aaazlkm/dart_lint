@@ -100,3 +100,7 @@ formatter:
   # trailing commaを保持する（Dart 3.7以降の自動削除を防ぐ）
   # issue: https://github.com/dart-lang/dart_style/issues/1652
   trailing_commas: preserve
+
+plugins:
+  dart_lint:
+    path: ../plugin

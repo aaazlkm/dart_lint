@@ -1,0 +1,21 @@
+name: dart_lint
+description: Analyzer plugin with the custom lint rules of dart_lint.
+version: 0.0.1
+publish_to: none
+
+# Dart 3.12(Flutter 3.44)の analysis_server_plugin 0.3.15 ではルールが走らず、
+# dart analyze が止まらないことがある。動作を確かめたのは Dart 3.14.2(Flutter 3.50.2)。
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+
+# 利用側の解析では、このパッケージの pubspec.lock は使われず、制約の範囲で最新版が
+# 解決される。analyzer のルールの API はマイナー版でも変わることがあるので、
+# 動作を確かめた版に固定する。上げるときはテストと kit での解析を確かめてから。
+dependencies:
+  analysis_server_plugin: 0.3.26
+  analyzer: 14.7.0
+  analyzer_plugin: 0.14.20
+dev_dependencies:
+  analyzer_testing: ^0.4.5
+  test: ^1.34.0
+  test_reflective_loader: ^0.6.0
