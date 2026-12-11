@@ -63,7 +63,9 @@ class _Visitor extends SimpleAstVisitor<void> {
   @override
   void visitFunctionExpression(FunctionExpression node) {
     if (!context.isInLibDir) return;
-    if (!FlutterUi.isWidgetBuilder(node)) return;
+    if (!FlutterUi.isWidgetBuilder(node) || FlutterUi.isInPainting(node)) {
+      return;
+    }
     if (!_isBlockWithoutSuperBuild(node.body)) return;
     final label = (node.parent! as NamedArgument).name;
     rule.reportAtToken(label, arguments: ['${label.lexeme}:']);

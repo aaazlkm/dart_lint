@@ -651,6 +651,23 @@ class HomePage extends StatelessWidget {
     await assertNoDiagnosticsInFile(path);
   }
 
+  Future<void> test_localInWidgetClosure() async {
+    final code = _widget(r'''
+Widget build(BuildContext context) => Column(
+    children: [1, 2].map<Widget>((item) {
+      final theme = Theme.of(context);
+      return Text('$theme');
+    }).toList(),
+  );''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'theme = Theme.of(context)',
+        messageContainsAll: ['local variable'],
+      ),
+    ]);
+  }
+
   /// [build] を本体にした StatelessWidget を、[_preamble] の後ろに置いたコード。
   String _widget(String build) =>
       '''

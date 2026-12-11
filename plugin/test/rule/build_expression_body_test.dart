@@ -237,6 +237,20 @@ class Sample extends Base {
     ]);
   }
 
+  Future<void> test_builderInPainter() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/widgets.dart';
+
+class Painter extends CustomPainter {
+  Widget label() => LayoutBuilder(
+    builder: (context, constraints) {
+      return const Placeholder();
+    },
+  );
+}
+''');
+  }
+
   Future<void> test_customPainter() async {
     await assertNoDiagnostics('''
 import 'package:flutter/widgets.dart';

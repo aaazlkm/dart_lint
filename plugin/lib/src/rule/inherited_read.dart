@@ -247,7 +247,11 @@ bool _isInViewCode(AstNode node) {
   return switch (owner) {
     FunctionExpression(parent: FunctionDeclaration(:final declaredFragment)) =>
       FlutterType.isWidgetType(declaredFragment?.element.returnType),
-    FunctionExpression() => FlutterUi.isWidgetBuilder(owner),
+    // `builder:` に渡すものと、`items.map<Widget>((item) { ... })` のように widget を返すもの。
+    FunctionExpression(:final staticType) =>
+      FlutterUi.isWidgetBuilder(owner) ||
+          (staticType is FunctionType &&
+              FlutterType.isWidgetType(staticType.returnType)),
     MethodDeclaration(:final declaredFragment) => FlutterType.isWidgetType(
       declaredFragment?.element.returnType,
     ),

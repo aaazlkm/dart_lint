@@ -205,6 +205,23 @@ Widget label(BuildContext context) =>
     await assertDiagnostics(code, [lintAt(code, 'copyWith')]);
   }
 
+  Future<void> test_copyWithInPainter() async {
+    await assertNoDiagnostics('''
+import 'package:flutter/widgets.dart';
+
+class Label extends StatelessWidget {
+  const Label({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+
+class Painter extends CustomPainter {
+  final style = const TextStyle().copyWith(fontWeight: FontWeight.w700);
+}
+''');
+  }
+
   Future<void> test_themeDefinition() async {
     await assertNoDiagnostics('''
 import 'package:flutter/painting.dart';

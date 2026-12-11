@@ -59,6 +59,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (node.methodName.name != 'copyWith') return;
     if (!FlutterType.isTextStyleType(node.realTarget?.staticType)) return;
     if (!context.isInLibDir || !FlutterUi.isUiUnit(node)) return;
+    if (FlutterUi.isInPainting(node)) return;
     final changed = [
       for (final argument in node.argumentList.arguments)
         if (argument case NamedArgument(:final name, :final argumentExpression)
