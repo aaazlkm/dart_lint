@@ -40,4 +40,37 @@ abstract final class FlutterType {
     TypeParameterType(:final bound) => isWidgetType(bound),
     _ => false,
   };
+
+  /// [element] が `InheritedWidget` のサブクラスか。
+  static bool isInheritedWidget(InterfaceElement element) =>
+      isSubtypeOf(element, 'InheritedWidget', 'widgets/framework.dart');
+
+  /// [element] が `MediaQuery` か。
+  static bool isMediaQuery(InterfaceElement element) =>
+      isClass(element, 'MediaQuery', 'widgets/media_query.dart');
+
+  /// [type] が `BuildContext` か。
+  static bool isBuildContextType(DartType? type) =>
+      type is InterfaceType &&
+      isSubtypeOf(type.element, 'BuildContext', 'widgets/framework.dart');
+
+  /// [type] が `TextStyle` かそのサブタイプか(`TextStyle?` も含む)。
+  static bool isTextStyleType(DartType? type) =>
+      type is InterfaceType &&
+      isSubtypeOf(type.element, 'TextStyle', 'painting/text_style.dart');
+
+  /// [element] が描画を受け持つクラス(`CustomPainter`、RenderObject、
+  /// RenderObjectWidget)のサブクラスか。
+  static bool isPainting(InterfaceElement element) =>
+      isSubtypeOf(element, 'CustomPainter', 'rendering/custom_paint.dart') ||
+      isSubtypeOf(element, 'RenderObject', 'rendering/object.dart') ||
+      isSubtypeOf(element, 'RenderObjectWidget', 'widgets/framework.dart');
+
+  /// [element] が Flutter か material_ui(Flutter の material を移したパッケージ)で
+  /// 定義されたクラスか。
+  static bool isFrameworkClass(InterfaceElement element) {
+    final uri = element.library.uri.toString();
+    return uri.startsWith('package:flutter/') ||
+        uri.startsWith('package:material_ui/');
+  }
 }
