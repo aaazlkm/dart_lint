@@ -222,6 +222,16 @@ class Painter extends CustomPainter {
 ''');
   }
 
+  Future<void> test_textStyleTypeParameter() async {
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+Widget label<S extends TextStyle>(S style) =>
+    Text('a', style: style.copyWith(fontWeight: FontWeight.w700));
+''';
+    await assertDiagnostics(code, [lintAt(code, 'copyWith')]);
+  }
+
   Future<void> test_themeDefinition() async {
     await assertNoDiagnostics('''
 import 'package:flutter/painting.dart';

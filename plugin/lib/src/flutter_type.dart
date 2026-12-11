@@ -49,15 +49,27 @@ abstract final class FlutterType {
   static bool isMediaQuery(InterfaceElement element) =>
       isClass(element, 'MediaQuery', 'widgets/media_query.dart');
 
-  /// [type] が `BuildContext` か。
-  static bool isBuildContextType(DartType? type) =>
-      type is InterfaceType &&
-      isSubtypeOf(type.element, 'BuildContext', 'widgets/framework.dart');
+  /// [type] が `BuildContext` か(上限が BuildContext の型引数も含む)。
+  static bool isBuildContextType(DartType? type) => switch (type) {
+    InterfaceType(:final element) => isSubtypeOf(
+      element,
+      'BuildContext',
+      'widgets/framework.dart',
+    ),
+    TypeParameterType(:final bound) => isBuildContextType(bound),
+    _ => false,
+  };
 
-  /// [type] が `TextStyle` かそのサブタイプか(`TextStyle?` も含む)。
-  static bool isTextStyleType(DartType? type) =>
-      type is InterfaceType &&
-      isSubtypeOf(type.element, 'TextStyle', 'painting/text_style.dart');
+  /// [type] が `TextStyle` かそのサブタイプか(`TextStyle?` と、上限が TextStyle の型引数も含む)。
+  static bool isTextStyleType(DartType? type) => switch (type) {
+    InterfaceType(:final element) => isSubtypeOf(
+      element,
+      'TextStyle',
+      'painting/text_style.dart',
+    ),
+    TypeParameterType(:final bound) => isTextStyleType(bound),
+    _ => false,
+  };
 
   /// [element] が描画を受け持つクラス(`CustomPainter`、RenderObject、
   /// RenderObjectWidget)のサブクラスか。

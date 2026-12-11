@@ -668,6 +668,28 @@ Widget build(BuildContext context) => Column(
     ]);
   }
 
+  Future<void> test_contextTypeParameter() async {
+    final code =
+        _widget('''
+Widget build(BuildContext context) => label(context);''').replaceFirst(
+          'class Sample',
+          r'''
+Widget label<C extends BuildContext>(C context) {
+  final theme = Theme.of(context);
+  return Text('$theme');
+}
+
+class Sample''',
+        );
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'theme = Theme.of(context)',
+        messageContainsAll: ['local variable'],
+      ),
+    ]);
+  }
+
   /// [build] を本体にした StatelessWidget を、[_preamble] の後ろに置いたコード。
   String _widget(String build) =>
       '''
