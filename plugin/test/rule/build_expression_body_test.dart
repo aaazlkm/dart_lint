@@ -212,6 +212,31 @@ class _SampleState extends State<Sample> with AutomaticKeepAliveClientMixin {
 ''');
   }
 
+  Future<void> test_superBuildInClosure() async {
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+class Base extends StatelessWidget {
+  const Base({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+
+class Sample extends Base {
+  const Sample({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (c, _) => super.build(c));
+  }
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'build(BuildContext context) {', reported: 'build'),
+    ]);
+  }
+
   Future<void> test_customPainter() async {
     await assertNoDiagnostics('''
 import 'package:flutter/widgets.dart';

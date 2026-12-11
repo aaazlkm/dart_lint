@@ -513,6 +513,144 @@ Widget build(BuildContext context) {
     await assertNoDiagnosticsInFile(path);
   }
 
+  Future<void> test_themeObjectToChildOfTheme() async {
+    final code = _widget('''
+Widget build(BuildContext context) => Theme(
+    data: Theme.of(context),
+    child: Header(theme: AppTheme.of(context)),
+  );''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'AppTheme.of(context)',
+        messageContainsAll: ["'AppTheme' to 'theme'"],
+      ),
+    ]);
+  }
+
+  Future<void> test_themeObjectToFrameworkWidget() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) =>
+      MaterialApp(theme: Theme.of(context), home: const Placeholder());'''),
+    );
+  }
+
+  Future<void> test_themeObjectToFunction() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) =>
+      Text(formatLabel(theme: AppTheme.of(context)));''').replaceFirst(
+        'class Sample',
+        "String formatLabel({required AppTheme theme}) => '';\n\nclass Sample",
+      ),
+    );
+  }
+
+  Future<void> test_parenthesizedLocal() async {
+    final code = _widget(r'''
+Widget build(BuildContext context) {
+    final theme = (Theme.of(context));
+    return Text('$theme');
+  }''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'theme = (Theme.of(context))',
+        messageContainsAll: ['local variable'],
+      ),
+    ]);
+  }
+
+  Future<void> test_localAssignedLater() async {
+    final code = _widget(r'''
+Widget build(BuildContext context) {
+    late final ThemeData theme;
+    theme = Theme.of(context);
+    return Text('$theme');
+  }''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'theme = Theme.of(context)',
+        messageContainsAll: ['local variable'],
+      ),
+    ]);
+  }
+
+  Future<void> test_assignmentToOtherObject() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) => Button(
+    onTap: () {
+      holder.value = MediaQuery.sizeOf(context);
+      lastSize = MediaQuery.sizeOf(context);
+    },
+  );''').replaceFirst('class Sample', '''
+class Holder {
+  Object? value;
+}
+
+final holder = Holder();
+Object? lastSize;
+
+class Sample'''),
+    );
+  }
+
+  Future<void> test_inheritedThemeWithoutColorScheme() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) =>
+      ColoredBox(color: ChartTheme.of(context).lineColor);''').replaceFirst(
+        'class Sample',
+        '''
+class ChartTheme extends InheritedWidget {
+  static ChartTheme of(BuildContext context) => throw '';
+  Color get lineColor => const Color(0xFF000000);
+}
+
+class Sample''',
+      ),
+    );
+  }
+
+  Future<void> test_providerThemeInPainter() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) => const Placeholder();''').replaceFirst(
+        'class Sample',
+        '''
+class Painter extends CustomPainter {
+  Painter(BuildContext context)
+    : color = AppTheme.of(context).themeData.simpleColorScheme,
+      header = Header(theme: AppTheme.of(context));
+
+  final AppColorScheme color;
+  final Header header;
+}
+
+class Sample''',
+      ),
+    );
+  }
+
+  Future<void> test_mediaQueryWrapperInPage() async {
+    final path = '$testPackageLibPath/ui/page/home/home_page.dart';
+    newFile(path, '''
+import 'package:flutter/widgets.dart';
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      MediaQuery.withNoTextScaling(child: const Placeholder());
+}
+''');
+    await assertNoDiagnosticsInFile(path);
+  }
+
   /// [build] を本体にした StatelessWidget を、[_preamble] の後ろに置いたコード。
   String _widget(String build) =>
       '''

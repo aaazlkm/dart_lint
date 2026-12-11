@@ -22,7 +22,8 @@ import 'package:dart_lint/src/flutter_ui.dart';
 /// - Provider 経由のテーマ(`AppTheme.of(context)`)から色を読むもの
 ///
 /// イベントのコールバックの中でローカル変数に入れるもの、操作のために取るもの(`Navigator.of` など)、
-/// 描画を受け持つクラスの中、テーマを差し込む widget(`Theme(data: ...)`)の引数は対象にしない。
+/// 描画を受け持つクラスの中、テーマを差し込む widget(`Theme(data: ...)`、`MaterialApp(theme: ...)`)の
+/// 引数は対象にしない。
 ///
 /// 問題ごとにコードを分けるが、名前はすべて `inherited_read` なので、
 /// `// ignore: dart_lint/inherited_read` 1 つでどれも無視できる。
@@ -147,7 +148,7 @@ class _Visitor extends SimpleAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     final owner = FlutterUi.staticCallClass(node);
     if (owner == null || !_isTarget(node)) return;
-    if (FlutterType.isMediaQuery(owner) && !FlutterUi.isInPainting(node)) {
+    if (FlutterType.isMediaQuery(owner) && _readsContext(node)) {
       if (_isPage) {
         _report(node, InheritedRead.mediaQueryInPage);
       } else if (const {'of', 'maybeOf'}.contains(node.methodName.name)) {
@@ -170,7 +171,6 @@ class _Visitor extends SimpleAstVisitor<void> {
   void visitVariableDeclaration(VariableDeclaration node) {
     final initializer = node.initializer;
     if (initializer == null || !_isTarget(node)) return;
-    if (FlutterUi.isInPainting(node)) return;
     final read = _readValue(initializer);
     if (read == null) return;
     switch (node.parent?.parent) {
@@ -187,12 +187,16 @@ class _Visitor extends SimpleAstVisitor<void> {
 
   @override
   void visitAssignmentExpression(AssignmentExpression node) {
-    final target = node.writeElement;
-    if (target is! PropertyAccessorElement && target is! FieldElement) return;
-    if (!_isTarget(node) || FlutterUi.isInPainting(node)) return;
+    final code = switch (node.writeElement) {
+      LocalVariableElement() when _isInViewCode(node) =>
+        InheritedRead.localVariable,
+      _ when _isOwnField(node) => InheritedRead.field,
+      _ => null,
+    };
+    if (code == null || !_isTarget(node)) return;
     final read = _readValue(node.rightHandSide);
     if (read == null) return;
-    _report(node, InheritedRead.field, arguments: [read.toSource()]);
+    _report(node, code, arguments: [read.toSource()]);
   }
 
   @override
@@ -201,7 +205,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     final type = value.staticType;
     if (type is! InterfaceType) return;
     if (!_themeObjectType.hasMatch(type.element.name ?? '')) return;
-    if (FlutterType.isWidget(type.element) || _isThemeProvider(node)) return;
+    if (FlutterType.isWidget(type.element) || !_isChildWidget(node)) return;
     if (!_isTarget(node) || _findRead(value) == null) return;
     _report(
       value,
@@ -218,9 +222,11 @@ class _Visitor extends SimpleAstVisitor<void> {
     return relative.startsWith('/lib/ui/page/');
   }
 
-  /// `lib/` の下の UI のファイル(テーマを組み立てるだけのファイルは除く)。
+  /// `lib/` の下の UI のファイル(テーマを組み立てるだけのファイルは除く)で、描画を受け持つクラスの外。
   bool _isTarget(AstNode node) =>
-      context.isInLibDir && FlutterUi.isUiUnit(node);
+      context.isInLibDir &&
+      FlutterUi.isUiUnit(node) &&
+      !FlutterUi.isInPainting(node);
 
   void _report(
     AstNode node,
@@ -240,41 +246,52 @@ bool _isInViewCode(AstNode node) {
   );
   return switch (owner) {
     FunctionExpression(parent: FunctionDeclaration(:final declaredFragment)) =>
-      _returnsWidget(declaredFragment?.element.returnType),
+      FlutterType.isWidgetType(declaredFragment?.element.returnType),
     FunctionExpression() => FlutterUi.isWidgetBuilder(owner),
-    MethodDeclaration(:final declaredFragment) => _returnsWidget(
+    MethodDeclaration(:final declaredFragment) => FlutterType.isWidgetType(
       declaredFragment?.element.returnType,
     ),
     _ => false,
   };
 }
 
-bool _returnsWidget(DartType? type) =>
-    type != null && FlutterType.isWidgetType(type);
-
 /// `AppTheme.of(context)` / `SPTheme.of(context)` のような、アプリと kit が Provider 経由で
-/// 渡すテーマ。Flutter と material_ui のテーマ(`Theme`、`ChipTheme` など)は含めない。
+/// 渡すテーマ。色の読み方として案内する static の `colorScheme(context)` を持つものに限る。
 bool _isProviderTheme(MethodInvocation node, InterfaceElement owner) =>
     node.methodName.name == 'of' &&
     (owner.name ?? '').endsWith('Theme') &&
-    !FlutterType.isFrameworkClass(owner);
+    (owner.getMethod('colorScheme')?.isStatic ?? false);
 
-/// `Theme(data: ...)` / `SliderTheme(data: ...)` / `IconTheme.merge(data: ...)` のように、
-/// テーマを差し込む widget の引数の中か(`PaletteTheme(data: PaletteData(colorScheme: ...))`
-/// のように、テーマのデータを組み立てる式の奥も含む)。
-bool _isThemeProvider(NamedArgument node) {
-  for (AstNode? current = node; current != null; current = current.parent) {
-    if (current is! NamedArgument) continue;
-    final isProvider = switch (current.parent?.parent) {
-      InstanceCreationExpression(:final constructorName) =>
-        constructorName.type.name.lexeme.endsWith('Theme'),
-      final MethodInvocation call =>
-        FlutterUi.staticCallClass(call)?.name?.endsWith('Theme') ?? false,
-      _ => false,
-    };
-    if (isProvider) return true;
-  }
-  return false;
+/// [node] が子の widget を作る引数か。テーマを差し込む widget(Flutter と material_ui の
+/// widget、名前が `Theme` で終わる widget)の引数と、widget を作らない呼び出しの引数は含めない。
+bool _isChildWidget(NamedArgument node) {
+  final receiver = switch (node.parent?.parent) {
+    InstanceCreationExpression(staticType: final InterfaceType type)
+        when FlutterType.isWidget(type.element) =>
+      type.element,
+    final MethodInvocation call
+        when FlutterType.isWidgetType(call.staticType) =>
+      FlutterUi.staticCallClass(call),
+    _ => null,
+  };
+  if (receiver == null) return false;
+  return !(FlutterType.isFrameworkClass(receiver) ||
+      (receiver.name ?? '').endsWith('Theme'));
+}
+
+/// [node] が、自分のクラス(暗黙の `this` か `this.`)のインスタンスのフィールドへの代入か。
+bool _isOwnField(AssignmentExpression node) {
+  final isThis = switch (node.leftHandSide) {
+    SimpleIdentifier() => true,
+    PropertyAccess(:final target) => target is ThisExpression,
+    _ => false,
+  };
+  return isThis &&
+      switch (node.writeElement) {
+        PropertyAccessorElement(:final variable) =>
+          !variable.isStatic && variable is FieldElement,
+        _ => false,
+      };
 }
 
 /// 式の値そのものが読み取りの結果(`Theme.of(context).textTheme` など)なら、その読み取り。
@@ -283,7 +300,7 @@ MethodInvocation? _readValue(Expression expression) {
   final read = _findRead(expression);
   if (read == null) return null;
   final (outer, _) = FlutterUi.outerChain(read);
-  return outer == expression.unParenthesized ? read : null;
+  return outer.unParenthesized == expression.unParenthesized ? read : null;
 }
 
 /// 式の中の、InheritedWidget の値を読む呼び出し(入れ子の関数式の中は見ない)。
@@ -313,18 +330,22 @@ bool _isInheritedRead(MethodInvocation node) {
   if (owner == null || name == null || _operationClasses.contains(name)) {
     return false;
   }
-  final context = node.argumentList.arguments
-      .where((argument) => argument is! NamedArgument)
-      .firstOrNull;
-  if (!FlutterType.isBuildContextType(context?.argumentExpression.staticType)) {
-    return false;
-  }
+  if (!_readsContext(node)) return false;
   if (name == 'Provider' && _isListenFalse(node.argumentList)) return false;
   if (_themeClass.hasMatch(name)) return true;
   final method = node.methodName.name;
   final isOf = method == 'of' || method == 'maybeOf' || method.endsWith('Of');
   return isOf &&
       (_readClasses.contains(name) || FlutterType.isInheritedWidget(owner));
+}
+
+/// 最初の位置引数が `BuildContext` か(`MediaQuery.withNoTextScaling(child: ...)` のように
+/// context から読まないものは含めない)。
+bool _readsContext(MethodInvocation node) {
+  final context = node.argumentList.arguments
+      .where((argument) => argument is! NamedArgument)
+      .firstOrNull;
+  return FlutterType.isBuildContextType(context?.argumentExpression.staticType);
 }
 
 bool _isListenFalse(ArgumentList arguments) => arguments.arguments.any(

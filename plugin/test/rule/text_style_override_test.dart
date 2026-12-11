@@ -195,6 +195,16 @@ class Label extends StatelessWidget {
 ''');
   }
 
+  Future<void> test_widgetFunctionFile() async {
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+Widget label(BuildContext context) =>
+    Text('a', style: const TextStyle().copyWith(fontWeight: FontWeight.w700));
+''';
+    await assertDiagnostics(code, [lintAt(code, 'copyWith')]);
+  }
+
   Future<void> test_themeDefinition() async {
     await assertNoDiagnostics('''
 import 'package:flutter/painting.dart';

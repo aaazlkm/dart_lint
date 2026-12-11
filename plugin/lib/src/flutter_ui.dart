@@ -9,7 +9,7 @@ import 'package:dart_lint/src/flutter_type.dart';
 abstract final class FlutterUi {
   static final Expando<bool> _isUiUnit = Expando();
 
-  /// UI のファイル: Widget のサブクラスか、Widget を返す `build` メソッドを含む。
+  /// UI のファイル: Widget のサブクラスか、Widget を返す `build` メソッドかトップレベルの関数を含む。
   ///
   /// テーマを組み立てるだけのファイル(Widget を含まない)を対象から外すために使う。
   static bool isUiUnit(AstNode node) {
@@ -106,5 +106,12 @@ class _UiFinder extends RecursiveAstVisitor<void> {
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
     if (FlutterUi.isBuildMethod(node)) hasUi = true;
+  }
+
+  /// `Widget buildLabel(BuildContext context)` のような、widget を返すトップレベルの関数。
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    final type = node.declaredFragment?.element.returnType;
+    if (type != null && FlutterType.isWidgetType(type)) hasUi = true;
   }
 }

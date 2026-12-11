@@ -81,6 +81,10 @@ class _Visitor extends SimpleAstVisitor<void> {
 class _SuperBuildFinder extends RecursiveAstVisitor<void> {
   bool callsSuperBuild = false;
 
+  /// 入れ子の関数式の中の `super.build` は、外側の build の呼び出しではない。
+  @override
+  void visitFunctionExpression(FunctionExpression node) {}
+
   @override
   void visitMethodInvocation(MethodInvocation node) {
     if (node.target is SuperExpression && node.methodName.name == 'build') {

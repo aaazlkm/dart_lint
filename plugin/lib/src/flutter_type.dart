@@ -35,7 +35,7 @@ abstract final class FlutterType {
       isSubtypeOf(element, 'State', 'widgets/framework.dart');
 
   /// [type] が `Widget` かそのサブタイプか(`Widget?` と、上限が Widget の型引数も含む)。
-  static bool isWidgetType(DartType type) => switch (type) {
+  static bool isWidgetType(DartType? type) => switch (type) {
     InterfaceType(:final element) => isWidget(element),
     TypeParameterType(:final bound) => isWidgetType(bound),
     _ => false,

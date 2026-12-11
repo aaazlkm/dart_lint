@@ -60,6 +60,7 @@ class MediaQuery extends InheritedWidget {
   static Size sizeOf(BuildContext context) => throw '';
   static EdgeInsets paddingOf(BuildContext context) =>
       throw '';
+  static Widget withNoTextScaling({required Widget child}) => child;
 }
 
 class MediaQueryData {
@@ -98,6 +99,14 @@ class Theme extends StatelessWidget {
   const Theme({required ThemeData data, required Widget child});
 
   static ThemeData of(BuildContext context) => throw '';
+
+  @override
+  Widget build(BuildContext context) => throw '';
+}
+
+/// 実際は `material/app.dart` にあるが、テストでは `package:flutter/` の widget であればよい。
+class MaterialApp extends StatelessWidget {
+  const MaterialApp({ThemeData? theme, Widget? home});
 
   @override
   Widget build(BuildContext context) => throw '';
