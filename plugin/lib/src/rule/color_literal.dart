@@ -71,7 +71,9 @@ class _Visitor extends SimpleAstVisitor<void> {
     ArgumentList arguments,
   ) {
     if (!_isColorType(node.staticType)) return;
-    if (_isTransparentColor(constructorName, arguments)) return;
+    if (_isTransparentColor(node.staticType, constructorName, arguments)) {
+      return;
+    }
     if (!_isTarget(node)) return;
     rule.reportAtNode(node);
   }
@@ -84,9 +86,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (element is! GetterElement || !element.isStatic) return;
     final enclosing = element.enclosingElement;
     if (enclosing is! ClassElement) return;
-    if (!FlutterType.isClass(enclosing, 'Colors', 'material/colors.dart')) {
-      return;
-    }
+    if (!FlutterType.isColors(enclosing)) return;
     // `Colors.primaries` などの色の一覧は、色のリテラルではない。
     if (!_isColorType(element.returnType)) return;
     if (node.name == 'transparent') return;
@@ -114,12 +114,7 @@ class _Visitor extends SimpleAstVisitor<void> {
       declaration,
     ) {
       final element = declaration.declaredFragment?.element;
-      return element != null &&
-          FlutterType.isSubtypeOf(
-            element,
-            'ThemeExtension',
-            'material/theme_data.dart',
-          );
+      return element != null && FlutterType.isThemeExtension(element);
     });
     return !isTheme;
   }
@@ -128,18 +123,24 @@ class _Visitor extends SimpleAstVisitor<void> {
   static bool _isColorType(DartType? type) {
     if (type is! InterfaceType) return false;
     final element = type.element;
-    return [element, ...element.allSupertypes.map((type) => type.element)].any(
-      (element) =>
-          element.name == 'Color' &&
-          element.library.uri.toString() == 'dart:ui',
-    );
+    return [
+      element,
+      ...element.allSupertypes.map((type) => type.element),
+    ].any(_isDartUiColor);
   }
 
+  static bool _isDartUiColor(InterfaceElement element) =>
+      element.name == 'Color' && element.library.uri.toString() == 'dart:ui';
+
   /// `Color(0x00000000)` は `Colors.transparent` と同じ値なので許す。
+  ///
+  /// `Color` のサブクラスは、引数の 0 が透明を表すとは限らないので許さない。
   static bool _isTransparentColor(
+    DartType? type,
     String? constructorName,
     ArgumentList argumentList,
   ) {
+    if (type is! InterfaceType || !_isDartUiColor(type.element)) return false;
     if (constructorName != null && constructorName != 'new') return false;
     final arguments = argumentList.arguments;
     if (arguments.length != 1) return false;

@@ -6,7 +6,8 @@ import 'package:analyzer_testing/src/analysis_rule/pub_package_resolution.dart'
 /// Flutter のコードを検査するルールのテストの土台。
 ///
 /// analyzer_testing の Flutter のモックに無いもの(`ThemeExtension`、`Colors.transparent`、
-/// `Colors.primaries`)を足す。
+/// `Colors.primaries`)を足す。Flutter の material を移した `package:material_ui` の
+/// モック(`Colors` と `ThemeExtension`)も足す。
 abstract class FlutterRuleTest extends AnalysisRuleTest {
   @override
   bool get addFlutterPackageDep => true;
@@ -16,6 +17,8 @@ abstract class FlutterRuleTest extends AnalysisRuleTest {
 
   @override
   void setUp() {
+    // package config は super.setUp() の中で書かれるので、その前に登録する。
+    _addMaterialUiPackage();
     super.setUp();
     final flutterLibPath = addFlutter().path;
     // モックの material.dart は theme_data.dart を export しているが、
@@ -154,6 +157,52 @@ abstract class CustomPainter {}
             '  }) => this;\n',
       ),
     );
+  }
+
+  /// `package:material_ui` のモック。実物(1.13.0)と同じく、`Colors` は `src/colors.dart`、
+  /// `ThemeExtension` は `src/theme_data.dart` に、Flutter のものとは別のクラスとして定義する。
+  void _addMaterialUiPackage() {
+    newPackage('material_ui')
+      ..addFile('lib/material_ui.dart', '''
+export 'package:flutter/painting.dart';
+export 'package:flutter/widgets.dart';
+
+export 'src/colors.dart';
+export 'src/theme_data.dart';
+''')
+      ..addFile('lib/src/colors.dart', '''
+import 'package:flutter/painting.dart';
+
+class MaterialColor extends ColorSwatch<int> {
+  const MaterialColor(super.primary, super.swatch);
+
+  Color get shade100 => this[100];
+}
+
+class MaterialAccentColor extends ColorSwatch<int> {
+  const MaterialAccentColor(super.primary, super.swatch);
+}
+
+abstract final class Colors {
+  static const Color transparent = Color(0x00000000);
+  static const Color black = Color(0xFF000000);
+  static const MaterialColor red = MaterialColor(0xFFF44336, <int, Color>{});
+  static const MaterialAccentColor redAccent =
+      MaterialAccentColor(0xFFFF5252, <int, Color>{});
+  static const List<MaterialColor> primaries = <MaterialColor>[];
+}
+''')
+      ..addFile('lib/src/theme_data.dart', '''
+abstract class ThemeExtension<T extends ThemeExtension<T>> {
+  const ThemeExtension();
+
+  Object get type => T;
+
+  ThemeExtension<T> copyWith();
+
+  ThemeExtension<T> lerp(covariant ThemeExtension<T>? other, double t);
+}
+''');
   }
 
   void _appendTo(String path, String content) =>
