@@ -8,10 +8,11 @@ import 'package:analyzer/error/error.dart';
 
 import 'package:dart_lint/src/kit_type.dart';
 
-/// simple_app_kit の `Permission.calendar` などの Handler を、Store の外で使わせないルール。
+/// simple_app_kit の `Permission.calendar` などの Handler を、Store に渡す所の外で使わせないルール。
 ///
-/// 権限の読み取りと要求は、権限ごとの Store(`PermissionStatusStore` のサブクラス)を通す。
+/// 権限の読み取りと要求は、権限ごとの Store(`PermissionStatusStore` を継承したクラス)を通す。
 /// Handler を直接呼ぶと、結果が Store の状態に反映されず、画面や UseCase が古い状態を読む。
+/// Handler を使ってよいのは、Store がコンストラクタで `super(handler: ...)` に渡す所だけ。
 /// 呼び出しだけでなく参照そのものを報告するので、tear-off や、変数に入れてから呼ぶ書き方も拾う。
 class PermissionHandlerAccess extends AnalysisRule {
   PermissionHandlerAccess()
@@ -24,11 +25,12 @@ class PermissionHandlerAccess extends AnalysisRule {
 
   static const LintCode code = LintCode(
     'permission_handler_access',
-    "Don't use 'Permission.{0}' outside a PermissionStatusStore.",
+    "Don't use 'Permission.{0}' directly.",
     correctionMessage:
         'Read and request the permission through its store '
         '(CalendarPermissionStore, ScheduledNotificationPermissionStore, ...) '
-        "so the result reaches the store's state.",
+        "so the result reaches the store's state. Only the super constructor "
+        'call of a PermissionStatusStore may take the handler.',
     severity: DiagnosticSeverity.WARNING,
   );
 
@@ -60,7 +62,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (!KitType.isPermissionHandlerType(element.returnType)) return;
     // ドキュメントコメントの `[Permission.calendar]` は、Handler を使っていない。
     if (node.thisOrAncestorOfType<CommentReference>() != null) return;
-    if (_isInPermissionStatusStore(node)) return;
+    if (_isStoreSuperArgument(node)) return;
     final parent = node.parent;
     final reference = switch (parent) {
       PrefixedIdentifier(:final identifier) when identifier == node => parent,
@@ -70,19 +72,14 @@ class _Visitor extends SimpleAstVisitor<void> {
     rule.reportAtNode(reference, arguments: [node.name]);
   }
 
-  /// Store は Handler を受け取って状態に反映する側なので、そのインスタンスのコードは対象にしない。
+  /// Store が、状態に反映するための Handler をコンストラクタで `super` に渡す所か。
   ///
-  /// static のメンバーは、Store のインスタンスを通らずに外から呼べるので対象のままにする。
-  static bool _isInPermissionStatusStore(AstNode node) {
-    final member = node.thisOrAncestorOfType<ClassMember>();
-    final isStaticMember = switch (member) {
-      MethodDeclaration(:final isStatic) => isStatic,
-      FieldDeclaration(:final isStatic) => isStatic,
-      _ => false,
-    };
-    if (isStaticMember) return false;
+  /// Store の中でも、それ以外の所で Handler を使うと Store の状態に反映されないので、
+  /// 対象にしないのはここだけにする。
+  static bool _isStoreSuperArgument(AstNode node) {
     final element = node
-        .thisOrAncestorOfType<ClassDeclaration>()
+        .thisOrAncestorOfType<SuperConstructorInvocation>()
+        ?.thisOrAncestorOfType<ClassDeclaration>()
         ?.declaredFragment
         ?.element;
     return element != null && KitType.isPermissionStatusStore(element);

@@ -157,7 +157,32 @@ Future<Object> read() => Permission.camera.status();
     await assertDiagnostics(code, [lintAt(code, 'Permission.camera')]);
   }
 
-  /// Store の static のメンバーは、Store のインスタンスを通らずに外から呼べる。
+  /// Store の中でも、`super` に渡す所の外では、結果が Store の状態に反映されない。
+  Future<void> test_instanceMethodInStore() async {
+    const code = '''
+import 'package:simple_app_kit/simple_app_kit.dart';
+
+class AppCalendarPermissionStore extends CalendarPermissionStore {
+  Future<Object> readDevice() => Permission.calendar.status();
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Permission.calendar')]);
+  }
+
+  /// Store の getter が Handler をそのまま返すと、外のコードが Store を通さずに呼べる。
+  Future<void> test_getterInStore() async {
+    const code = '''
+import 'package:simple_app_kit/simple_app_kit.dart';
+
+class CameraPermissionStore extends PermissionStatusStore {
+  CameraPermissionStore() : super(handler: Permission.camera);
+
+  PermissionHandler get handler => Permission.photos;
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Permission.photos')]);
+  }
+
   Future<void> test_staticMethodInStore() async {
     const code = '''
 import 'package:simple_app_kit/simple_app_kit.dart';
@@ -171,27 +196,63 @@ class CameraPermissionStore extends PermissionStatusStore {
     await assertDiagnostics(code, [lintAt(code, 'Permission.photos')]);
   }
 
-  Future<void> test_staticFieldInStore() async {
+  Future<void> test_factoryConstructorInStore() async {
     const code = '''
 import 'package:simple_app_kit/simple_app_kit.dart';
 
 class CameraPermissionStore extends PermissionStatusStore {
   CameraPermissionStore() : super(handler: Permission.camera);
 
-  static final PermissionHandler photosHandler = Permission.photos;
+  factory CameraPermissionStore.requested() {
+    Permission.photos.request({});
+    return CameraPermissionStore();
+  }
 }
 ''';
     await assertDiagnostics(code, [lintAt(code, 'Permission.photos')]);
   }
 
-  Future<void> test_closureInStoreMethod() async {
-    await assertNoDiagnostics('''
+  Future<void> test_constructorBodyInStore() async {
+    const code = '''
 import 'package:simple_app_kit/simple_app_kit.dart';
 
 class CameraPermissionStore extends PermissionStatusStore {
-  CameraPermissionStore() : super(handler: Permission.camera);
+  CameraPermissionStore() : super(handler: Permission.camera) {
+    Permission.photos.status();
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Permission.photos')]);
+  }
 
-  Future<Object> readDevice() => Future(() => Permission.camera.status());
+  /// Store でないクラスが `super` に渡しても、状態に反映する側にはならない。
+  Future<void> test_superArgumentOfNonStore() async {
+    const code = '''
+import 'package:simple_app_kit/simple_app_kit.dart';
+
+class Holder {
+  Holder({required this.handler});
+
+  final PermissionHandler handler;
+}
+
+class CameraHolder extends Holder {
+  CameraHolder() : super(handler: Permission.camera);
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Permission.camera')]);
+  }
+
+  Future<void> test_indirectStoreSubclass() async {
+    await assertNoDiagnostics('''
+import 'package:simple_app_kit/simple_app_kit.dart';
+
+class BaseStore extends PermissionStatusStore {
+  BaseStore({required super.handler});
+}
+
+class PhotosPermissionStore extends BaseStore {
+  PhotosPermissionStore() : super(handler: Permission.photos);
 }
 ''');
   }
@@ -202,16 +263,6 @@ import 'package:simple_app_kit/simple_app_kit.dart';
 
 class PhotosPermissionStore extends PermissionStatusStore {
   PhotosPermissionStore() : super(handler: Permission.photos);
-}
-''');
-  }
-
-  Future<void> test_indirectStoreSubclass() async {
-    await assertNoDiagnostics('''
-import 'package:simple_app_kit/simple_app_kit.dart';
-
-class AppCalendarPermissionStore extends CalendarPermissionStore {
-  Future<Object> readDevice() => Permission.calendar.status();
 }
 ''');
   }
