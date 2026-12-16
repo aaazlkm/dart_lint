@@ -651,6 +651,162 @@ class HomePage extends StatelessWidget {
     await assertNoDiagnosticsInFile(path);
   }
 
+  Future<void> test_mediaQueryOfInMediaQueryData() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(),
+    child: const Placeholder(),
+  );'''),
+    );
+  }
+
+  Future<void> test_mediaQueryMaybeOfInMediaQueryData() async {
+    await assertNoDiagnostics(
+      _widget('''
+Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.maybeOf(context)?.copyWith() ??
+        const MediaQueryData(),
+    child: const Placeholder(),
+  );'''),
+    );
+  }
+
+  Future<void> test_mediaQueryDataInPage() async {
+    final path = '$testPackageLibPath/ui/page/home/home_page.dart';
+    newFile(path, '''
+import 'package:flutter/widgets.dart';
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(),
+    child: const Placeholder(),
+  );
+}
+''');
+    await assertNoDiagnosticsInFile(path);
+  }
+
+  Future<void> test_nestedArgumentOfMediaQueryDataInPage() async {
+    final path = '$testPackageLibPath/ui/page/home/home_page.dart';
+    const code = '''
+import 'package:flutter/widgets.dart';
+
+class Wrapper {
+  const Wrapper({required this.value});
+
+  final MediaQueryData value;
+}
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: Wrapper(value: MediaQuery.of(context)).value,
+    child: const Placeholder(),
+  );
+}
+''';
+    newFile(path, code);
+    await assertNoDiagnosticsInFile(path);
+  }
+
+  Future<void> test_nestedArgumentOfMediaQueryData() async {
+    final code =
+        _widget('''
+Widget build(BuildContext context) => MediaQuery(
+    data: Wrapper(value: MediaQuery.of(context)).data,
+    child: const Placeholder(),
+  );''').replaceFirst('class Sample', '''
+class Wrapper {
+  const Wrapper({required this.value});
+
+  final MediaQueryData value;
+
+  MediaQueryData get data => value;
+}
+
+class Sample''');
+    await assertNoDiagnostics(code);
+  }
+
+  Future<void> test_mediaQueryOfInMediaQueryChild() async {
+    final code = _widget('''
+Widget build(BuildContext context) => MediaQuery(
+    data: const MediaQueryData(),
+    child: Builder(
+      builder: (context) => Text(MediaQuery.of(context).toString()),
+    ),
+  );''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'MediaQuery.of(context)',
+        messageContainsAll: ['MediaQuery.of'],
+      ),
+    ]);
+  }
+
+  Future<void> test_mediaQueryOfInClosureInMediaQueryData() async {
+    final code = _widget('''
+Widget build(BuildContext context) => MediaQuery(
+    data: (() => MediaQuery.of(context))(),
+    child: const Placeholder(),
+  );''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'MediaQuery.of(context)',
+        messageContainsAll: ['MediaQuery.of'],
+      ),
+    ]);
+  }
+
+  Future<void> test_mediaQueryOfInOtherWidgetData() async {
+    final code =
+        _widget('''
+Widget build(BuildContext context) => DataBox(
+    data: MediaQuery.of(context),
+  );''').replaceFirst('class Sample', '''
+class DataBox extends StatelessWidget {
+  const DataBox({super.key, required this.data});
+
+  final MediaQueryData data;
+
+  @override
+  Widget build(BuildContext context) => const Placeholder();
+}
+
+class Sample''');
+    await assertDiagnostics(code, [
+      lintAt(
+        code,
+        'MediaQuery.of(context)',
+        messageContainsAll: ['MediaQuery.of'],
+      ),
+    ]);
+  }
+
+  Future<void> test_mediaQueryOfInMediaQueryDataViaLocal() async {
+    final code = _widget('''
+Widget build(BuildContext context) {
+    final query = MediaQuery.of(context);
+    return MediaQuery(data: query.copyWith(), child: const Placeholder());
+  }''');
+    await assertDiagnostics(code, [
+      lintAt(code, 'query = MediaQuery.of(context)'),
+      lintAt(
+        code,
+        'MediaQuery.of(context)',
+        messageContainsAll: ['MediaQuery.of'],
+      ),
+    ]);
+  }
+
   Future<void> test_localInWidgetClosure() async {
     final code = _widget(r'''
 Widget build(BuildContext context) => Column(
