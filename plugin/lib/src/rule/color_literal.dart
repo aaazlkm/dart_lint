@@ -84,9 +84,7 @@ class _Visitor extends SimpleAstVisitor<void> {
     if (element is! GetterElement || !element.isStatic) return;
     final enclosing = element.enclosingElement;
     if (enclosing is! ClassElement) return;
-    if (!FlutterType.isClass(enclosing, 'Colors', 'material/colors.dart')) {
-      return;
-    }
+    if (!FlutterType.isColors(enclosing)) return;
     // `Colors.primaries` などの色の一覧は、色のリテラルではない。
     if (!_isColorType(element.returnType)) return;
     if (node.name == 'transparent') return;
@@ -114,12 +112,7 @@ class _Visitor extends SimpleAstVisitor<void> {
       declaration,
     ) {
       final element = declaration.declaredFragment?.element;
-      return element != null &&
-          FlutterType.isSubtypeOf(
-            element,
-            'ThemeExtension',
-            'material/theme_data.dart',
-          );
+      return element != null && FlutterType.isThemeExtension(element);
     });
     return !isTheme;
   }

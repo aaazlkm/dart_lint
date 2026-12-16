@@ -3,36 +3,31 @@ import 'package:analyzer/dart/element/type.dart';
 
 /// Flutter の型を、名前と定義元のライブラリで見分ける。
 ///
-/// 同じ名前のアプリ側のクラス(自前の `State` など)を取り違えないよう、
-/// `package:flutter/src/` の下のどのファイルで定義されたかまで見る。
+/// 同じ名前のアプリ側のクラス(自前の `State` など)を取り違えないよう、どのファイルで
+/// 定義されたかまで見る。Material の型は、Flutter 本体(`package:flutter/src/material/`)と、
+/// それを移した `package:material_ui` の両方にあり、別のクラスなので、両方を定義元とする。
 abstract final class FlutterType {
-  /// [element] が `package:flutter/src/<librarySuffix>` の [name] か。
-  static bool isClass(
-    InterfaceElement element,
-    String name,
-    String librarySuffix,
-  ) =>
-      element.name == name &&
-      element.library.uri.toString() == 'package:flutter/src/$librarySuffix';
+  // material_ui の定義元は 1.13.0 で確かめたパス。material_ui を上げるときは、
+  // `Colors` と `ThemeExtension` が同じファイルにあることを確かめる(移ると黙って見逃す)。
+  static const _framework = {'package:flutter/src/widgets/framework.dart'};
 
-  /// [element] 自身か、その上位の型に Flutter の [name] があるか。
-  static bool isSubtypeOf(
-    InterfaceElement element,
-    String name,
-    String librarySuffix,
-  ) =>
-      isClass(element, name, librarySuffix) ||
-      element.allSupertypes.any(
-        (type) => isClass(type.element, name, librarySuffix),
-      );
+  static const _colors = {
+    'package:flutter/src/material/colors.dart',
+    'package:material_ui/src/colors.dart',
+  };
+
+  static const _themeData = {
+    'package:flutter/src/material/theme_data.dart',
+    'package:material_ui/src/theme_data.dart',
+  };
 
   /// [element] が `Widget` のサブクラスか。
   static bool isWidget(InterfaceElement element) =>
-      isSubtypeOf(element, 'Widget', 'widgets/framework.dart');
+      _isSubtypeOf(element, 'Widget', _framework);
 
   /// [element] が `State` のサブクラスか。
   static bool isState(InterfaceElement element) =>
-      isSubtypeOf(element, 'State', 'widgets/framework.dart');
+      _isSubtypeOf(element, 'State', _framework);
 
   /// [type] が `Widget` かそのサブタイプか(`Widget?` と、上限が Widget の型引数も含む)。
   static bool isWidgetType(DartType? type) => switch (type) {
@@ -43,18 +38,21 @@ abstract final class FlutterType {
 
   /// [element] が `InheritedWidget` のサブクラスか。
   static bool isInheritedWidget(InterfaceElement element) =>
-      isSubtypeOf(element, 'InheritedWidget', 'widgets/framework.dart');
+      _isSubtypeOf(element, 'InheritedWidget', _framework);
 
   /// [element] が `MediaQuery` か。
-  static bool isMediaQuery(InterfaceElement element) =>
-      isClass(element, 'MediaQuery', 'widgets/media_query.dart');
+  static bool isMediaQuery(InterfaceElement element) => _isClass(
+    element,
+    'MediaQuery',
+    const {'package:flutter/src/widgets/media_query.dart'},
+  );
 
   /// [type] が `BuildContext` か(上限が BuildContext の型引数も含む)。
   static bool isBuildContextType(DartType? type) => switch (type) {
-    InterfaceType(:final element) => isSubtypeOf(
+    InterfaceType(:final element) => _isSubtypeOf(
       element,
       'BuildContext',
-      'widgets/framework.dart',
+      _framework,
     ),
     TypeParameterType(:final bound) => isBuildContextType(bound),
     _ => false,
@@ -62,10 +60,10 @@ abstract final class FlutterType {
 
   /// [type] が `TextStyle` かそのサブタイプか(`TextStyle?` と、上限が TextStyle の型引数も含む)。
   static bool isTextStyleType(DartType? type) => switch (type) {
-    InterfaceType(:final element) => isSubtypeOf(
+    InterfaceType(:final element) => _isSubtypeOf(
       element,
       'TextStyle',
-      'painting/text_style.dart',
+      const {'package:flutter/src/painting/text_style.dart'},
     ),
     TypeParameterType(:final bound) => isTextStyleType(bound),
     _ => false,
@@ -74,9 +72,21 @@ abstract final class FlutterType {
   /// [element] が描画を受け持つクラス(`CustomPainter`、RenderObject、
   /// RenderObjectWidget)のサブクラスか。
   static bool isPainting(InterfaceElement element) =>
-      isSubtypeOf(element, 'CustomPainter', 'rendering/custom_paint.dart') ||
-      isSubtypeOf(element, 'RenderObject', 'rendering/object.dart') ||
-      isSubtypeOf(element, 'RenderObjectWidget', 'widgets/framework.dart');
+      _isSubtypeOf(element, 'CustomPainter', const {
+        'package:flutter/src/rendering/custom_paint.dart',
+      }) ||
+      _isSubtypeOf(element, 'RenderObject', const {
+        'package:flutter/src/rendering/object.dart',
+      }) ||
+      _isSubtypeOf(element, 'RenderObjectWidget', _framework);
+
+  /// [element] が、Flutter 本体か material_ui の `Colors` か。
+  static bool isColors(InterfaceElement element) =>
+      _isClass(element, 'Colors', _colors);
+
+  /// [element] が、Flutter 本体か material_ui の `ThemeExtension` か、そのサブクラスか。
+  static bool isThemeExtension(InterfaceElement element) =>
+      _isSubtypeOf(element, 'ThemeExtension', _themeData);
 
   /// [element] が Flutter か material_ui(Flutter の material を移したパッケージ)で
   /// 定義されたクラスか。
@@ -85,4 +95,24 @@ abstract final class FlutterType {
     return uri.startsWith('package:flutter/') ||
         uri.startsWith('package:material_ui/');
   }
+
+  /// [element] が、[libraries] のどれかで定義された [name] か。
+  static bool _isClass(
+    InterfaceElement element,
+    String name,
+    Set<String> libraries,
+  ) =>
+      element.name == name &&
+      libraries.contains(element.library.uri.toString());
+
+  /// [element] 自身か、その上位の型に、[libraries] のどれかで定義された [name] があるか。
+  static bool _isSubtypeOf(
+    InterfaceElement element,
+    String name,
+    Set<String> libraries,
+  ) =>
+      _isClass(element, name, libraries) ||
+      element.allSupertypes.any(
+        (type) => _isClass(type.element, name, libraries),
+      );
 }
