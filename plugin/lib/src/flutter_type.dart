@@ -7,10 +7,10 @@ import 'package:analyzer/dart/element/type.dart';
 /// 定義されたかまで見る。Material の型は、Flutter 本体(`package:flutter/src/material/`)と、
 /// それを移した `package:material_ui` の両方にあり、別のクラスなので、両方を定義元とする。
 abstract final class FlutterType {
-  // material_ui の定義元は 1.13.0 で確かめたパス。material_ui を上げるときは、
-  // `Colors` と `ThemeExtension` が同じファイルにあることを確かめる(移ると黙って見逃す)。
   static const _framework = {'package:flutter/src/widgets/framework.dart'};
 
+  // material_ui の定義元は 1.13.0 で確かめたパス。material_ui を上げるときは、
+  // `Colors` と `ThemeExtension` が同じファイルにあることを確かめる(移ると黙って見逃す)。
   static const _colors = {
     'package:flutter/src/material/colors.dart',
     'package:material_ui/src/colors.dart',

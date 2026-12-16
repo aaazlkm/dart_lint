@@ -119,6 +119,20 @@ $_ignoredDeclaration
   static const _ignoredDeclaration =
       'const layerPaintColor = Color(0x80000000);';
 
+  /// `Color` のサブクラスの 0 は、透明を表すとは限らない。
+  Future<void> test_colorSubclassWithZero() async {
+    const code = '''
+import 'dart:ui';
+
+class Gray extends Color {
+  const Gray(int level) : super(0xFF000000 | level);
+}
+
+const black = Gray(0);
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Gray(0)')]);
+  }
+
   Future<void> test_dotShorthandConstructor() async {
     const code = '''
 import 'dart:ui';
@@ -209,6 +223,9 @@ class OverlayColor implements ThemeExtension<OverlayColor> {
   final Color primary;
 
   @override
+  Object get type => OverlayColor;
+
+  @override
   OverlayColor copyWith() => this;
 
   @override
@@ -270,6 +287,9 @@ class OverlayColor implements m.ThemeExtension<OverlayColor> {
   static const light = OverlayColor(primary: f.Colors.black);
 
   final m.Color primary;
+
+  @override
+  Object get type => OverlayColor;
 
   @override
   OverlayColor copyWith() => this;

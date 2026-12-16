@@ -193,6 +193,8 @@ abstract final class Colors {
 abstract class ThemeExtension<T extends ThemeExtension<T>> {
   const ThemeExtension();
 
+  Object get type => T;
+
   ThemeExtension<T> copyWith();
 
   ThemeExtension<T> lerp(covariant ThemeExtension<T>? other, double t);
