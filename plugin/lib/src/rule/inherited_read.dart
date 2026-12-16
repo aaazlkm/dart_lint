@@ -261,10 +261,12 @@ bool _isInViewCode(AstNode node) {
   };
 }
 
-/// [node] が `MediaQuery(data: ...)` の `data:` の値を作る式の中にあるか。子に MediaQuery を
-/// 配り直すときはすべての項目を引き継ぐため、`MediaQuery.of` で読むしかなく、`copyWith` に渡す項目
-/// (`textScaler: MediaQuery.textScalerOf(context).clamp(...)` など)も配り直す値の一部になる
-/// (`Theme(data: ...)` と同じ扱い)。関数式の中はその場で配り直す値ではないので含めない。
+/// [node] が `MediaQuery(data: ...)` の `data:` の値を作る式の中にあるか(深さによらない)。
+/// 子に MediaQuery を配り直すときはすべての項目を引き継ぐため、`MediaQuery.of` で読むしかなく、
+/// `copyWith` に渡す項目(`textScaler: MediaQuery.textScalerOf(context).clamp(...)` など)も配り直す
+/// 値の一部になる。値の使い道までは見ず、`Theme(data: ...)` と同じく引数の式全体を対象外にする。
+/// ページの View でも同じ: 配り直しは inset や画面サイズをページで扱うことではない。
+/// 関数式の中はその場で配り直す値ではないので含めない。
 bool _isInMediaQueryData(AstNode node) => switch (node.thisOrAncestorMatching(
   (n) => n is FunctionExpression || _isMediaQueryData(n),
 )) {
@@ -274,11 +276,17 @@ bool _isInMediaQueryData(AstNode node) => switch (node.thisOrAncestorMatching(
   _ => false,
 };
 
+/// `MediaQuery(data: ...)` と、ドット省略記法の `.new(data: ...)` の `data:`。
 bool _isMediaQueryData(AstNode node) => switch (node) {
   NamedArgument(
     :final name,
     parent: ArgumentList(
-      parent: InstanceCreationExpression(staticType: final InterfaceType type),
+      parent: InstanceCreationExpression(
+            staticType: final InterfaceType type,
+          ) ||
+          DotShorthandConstructorInvocation(
+            staticType: final InterfaceType type,
+          ),
     ),
   ) =>
     name.lexeme == 'data' && FlutterType.isMediaQuery(type.element),

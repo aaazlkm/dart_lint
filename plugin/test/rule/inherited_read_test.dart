@@ -690,6 +690,21 @@ class HomePage extends StatelessWidget {
     await assertNoDiagnosticsInFile(path);
   }
 
+  Future<void> test_mediaQueryDataByDotShorthand() async {
+    final code =
+        _widget('''
+Widget build(BuildContext context) => wrap(context);''').replaceFirst(
+          'class Sample',
+          '''
+MediaQuery wrap(BuildContext context) =>
+    .new(data: MediaQuery.of(context).copyWith(), child: const Placeholder());
+
+class Sample''',
+        );
+    await assertNoDiagnostics(code);
+  }
+
+  /// data: の中は値の使い道によらず、式全体を対象外にする(Theme(data:) と同じ)。
   Future<void> test_nestedArgumentOfMediaQueryDataInPage() async {
     final path = '$testPackageLibPath/ui/page/home/home_page.dart';
     const code = '''
@@ -715,6 +730,7 @@ class HomePage extends StatelessWidget {
     await assertNoDiagnosticsInFile(path);
   }
 
+  /// data: の中は値の使い道によらず、式全体を対象外にする(Theme(data:) と同じ)。
   Future<void> test_nestedArgumentOfMediaQueryData() async {
     final code =
         _widget('''

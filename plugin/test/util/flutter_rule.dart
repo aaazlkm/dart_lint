@@ -55,7 +55,7 @@ import 'package:flutter/painting.dart';
 import 'framework.dart';
 
 class MediaQuery extends InheritedWidget {
-  const MediaQuery({required MediaQueryData data, required Widget child});
+  MediaQuery({required MediaQueryData data, required Widget child});
 
   static MediaQueryData of(BuildContext context) => throw '';
   static MediaQueryData? maybeOf(BuildContext context) => throw '';
