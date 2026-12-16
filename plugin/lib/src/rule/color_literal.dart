@@ -71,7 +71,9 @@ class _Visitor extends SimpleAstVisitor<void> {
     ArgumentList arguments,
   ) {
     if (!_isColorType(node.staticType)) return;
-    if (_isTransparentColor(constructorName, arguments)) return;
+    if (_isTransparentColor(node.staticType, constructorName, arguments)) {
+      return;
+    }
     if (!_isTarget(node)) return;
     rule.reportAtNode(node);
   }
@@ -121,18 +123,24 @@ class _Visitor extends SimpleAstVisitor<void> {
   static bool _isColorType(DartType? type) {
     if (type is! InterfaceType) return false;
     final element = type.element;
-    return [element, ...element.allSupertypes.map((type) => type.element)].any(
-      (element) =>
-          element.name == 'Color' &&
-          element.library.uri.toString() == 'dart:ui',
-    );
+    return [
+      element,
+      ...element.allSupertypes.map((type) => type.element),
+    ].any(_isDartUiColor);
   }
 
+  static bool _isDartUiColor(InterfaceElement element) =>
+      element.name == 'Color' && element.library.uri.toString() == 'dart:ui';
+
   /// `Color(0x00000000)` は `Colors.transparent` と同じ値なので許す。
+  ///
+  /// `Color` のサブクラスは、引数の 0 が透明を表すとは限らないので許さない。
   static bool _isTransparentColor(
+    DartType? type,
     String? constructorName,
     ArgumentList argumentList,
   ) {
+    if (type is! InterfaceType || !_isDartUiColor(type.element)) return false;
     if (constructorName != null && constructorName != 'new') return false;
     final arguments = argumentList.arguments;
     if (arguments.length != 1) return false;
