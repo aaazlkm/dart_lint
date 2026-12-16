@@ -6,6 +6,7 @@ import 'package:dart_lint/src/rule/callback_name.dart';
 import 'package:dart_lint/src/rule/color_literal.dart';
 import 'package:dart_lint/src/rule/inherited_read.dart';
 import 'package:dart_lint/src/rule/permission_handler_access.dart';
+import 'package:dart_lint/src/rule/required_named_parameters.dart';
 import 'package:dart_lint/src/rule/resource_dispose.dart';
 import 'package:dart_lint/src/rule/text_style_override.dart';
 import 'package:dart_lint/src/rule/widget_method.dart';
@@ -25,6 +26,7 @@ class DartLintPlugin extends Plugin {
       ..registerWarningRule(ColorLiteral())
       ..registerWarningRule(InheritedRead())
       ..registerWarningRule(PermissionHandlerAccess())
+      ..registerWarningRule(RequiredNamedParameters())
       ..registerWarningRule(ResourceDispose())
       ..registerWarningRule(TextStyleOverride())
       ..registerWarningRule(WidgetMethod());
