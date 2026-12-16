@@ -55,6 +55,8 @@ import 'package:flutter/painting.dart';
 import 'framework.dart';
 
 class MediaQuery extends InheritedWidget {
+  MediaQuery({required MediaQueryData data, required Widget child});
+
   static MediaQueryData of(BuildContext context) => throw '';
   static MediaQueryData? maybeOf(BuildContext context) => throw '';
   static Size sizeOf(BuildContext context) => throw '';
@@ -66,6 +68,7 @@ class MediaQuery extends InheritedWidget {
 class MediaQueryData {
   const MediaQueryData();
   Size get size => throw '';
+  MediaQueryData copyWith() => this;
 }
 ''');
     newFile('$flutterLibPath/src/widgets/layout_builder.dart', '''

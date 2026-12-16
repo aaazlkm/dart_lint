@@ -23,7 +23,7 @@ import 'package:dart_lint/src/flutter_ui.dart';
 ///
 /// イベントのコールバックの中でローカル変数に入れるもの、操作のために取るもの(`Navigator.of` など)、
 /// 描画を受け持つクラスの中、テーマを差し込む widget(`Theme(data: ...)`、`MaterialApp(theme: ...)`)の
-/// 引数は対象にしない。
+/// 引数、子に MediaQuery を配り直す `MediaQuery(data: ...)` の引数は対象にしない。
 ///
 /// 問題ごとにコードを分けるが、名前はすべて `inherited_read` なので、
 /// `// ignore: dart_lint/inherited_read` 1 つでどれも無視できる。
@@ -148,7 +148,9 @@ class _Visitor extends SimpleAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     final owner = FlutterUi.staticCallClass(node);
     if (owner == null || !_isTarget(node)) return;
-    if (FlutterType.isMediaQuery(owner) && _readsContext(node)) {
+    if (FlutterType.isMediaQuery(owner) &&
+        _readsContext(node) &&
+        !_isInMediaQueryData(node)) {
       if (_isPage) {
         _report(node, InheritedRead.mediaQueryInPage);
       } else if (const {'of', 'maybeOf'}.contains(node.methodName.name)) {
@@ -258,6 +260,38 @@ bool _isInViewCode(AstNode node) {
     _ => false,
   };
 }
+
+/// [node] が `MediaQuery(data: ...)` の `data:` の値を作る式の中にあるか(深さによらない)。
+/// 子に MediaQuery を配り直すときはすべての項目を引き継ぐため、`MediaQuery.of` で読むしかなく、
+/// `copyWith` に渡す項目(`textScaler: MediaQuery.textScalerOf(context).clamp(...)` など)も配り直す
+/// 値の一部になる。値の使い道までは見ず、`Theme(data: ...)` と同じく引数の式全体を対象外にする。
+/// ページの View でも同じ: 配り直しは inset や画面サイズをページで扱うことではない。
+/// 関数式の中はその場で配り直す値ではないので含めない。
+bool _isInMediaQueryData(AstNode node) => switch (node.thisOrAncestorMatching(
+  (n) => n is FunctionExpression || _isMediaQueryData(n),
+)) {
+  // MediaQuery の data: の中。
+  NamedArgument() => true,
+  // 関数式の中(その外側の data: までは見ない)か、data: の外。
+  _ => false,
+};
+
+/// `MediaQuery(data: ...)` と、ドット省略記法の `.new(data: ...)` の `data:`。
+bool _isMediaQueryData(AstNode node) => switch (node) {
+  NamedArgument(
+    :final name,
+    parent: ArgumentList(
+      parent: InstanceCreationExpression(
+            staticType: final InterfaceType type,
+          ) ||
+          DotShorthandConstructorInvocation(
+            staticType: final InterfaceType type,
+          ),
+    ),
+  ) =>
+    name.lexeme == 'data' && FlutterType.isMediaQuery(type.element),
+  _ => false,
+};
 
 /// `AppTheme.of(context)` / `SPTheme.of(context)` のような、アプリと kit が Provider 経由で
 /// 渡すテーマ。色の読み方として案内する static の `colorScheme(context)` を持つものに限る。
